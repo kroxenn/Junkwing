@@ -84,13 +84,15 @@ export class RaumPhysik {
     const f = this.fahrzeuge.get(id);
     if (!f) return;
     if (!Array.isArray(roh)) { f.eingabe = null; return; }
-    const [gas, lenk, bremse, tasten, nick, roll, motor, sitz] = roh;
+    const [gas, lenk, bremse, tasten, nick, roll, motor, sitz, gier, rad] = roh;
     const achsen = {};
     if (Number.isFinite(nick) && nick) achsen.nick = Math.max(-1, Math.min(1, nick));
     if (Number.isFinite(roll) && roll) achsen.roll = Math.max(-1, Math.min(1, roll));
+    if (Number.isFinite(gier) && gier) achsen.gier = Math.max(-1, Math.min(1, gier));
     f.eingabe = filtereEingabe({
       gas: Math.max(-1, Math.min(1, Number(gas) || 0)), lenk: Math.max(-1, Math.min(1, Number(lenk) || 0)), bremse: !!bremse, achsen,
-      tasten: new Set(Array.isArray(tasten) ? tasten.filter(t => typeof t === "string" && t.length <= 12).slice(0, 24) : [])
+      tasten: new Set(Array.isArray(tasten) ? tasten.filter(t => typeof t === "string" && t.length <= 12).slice(0, 24) : []),
+      ...(rad === 0 ? { rad: false } : Array.isArray(rad) ? { rad: Object.fromEntries(["nick", "gier", "roll"].map((n, i) => [n, Math.max(-1, Math.min(1, Number(rad[i]) || 0))])) } : {})
     }, f.plan, Number.isInteger(sitz) ? sitz : f.veh.ana.sitz);
     if (typeof motor === "boolean") f.veh.motorAn = motor;
   }
@@ -157,6 +159,7 @@ export class RaumPhysik {
       PH.heliumKraefte(veh, SCHRITT);
       PH.wasserKraefte(veh, WASSER_Y, SCHRITT);
     }
+    PH.grenzeNachHoehe(this.world, [...this.fahrzeuge.values()].map(f => f.veh.bodies[0]?.rb.translation().y ?? 0));
     this.world.step();
     this.schritte++;
     PH.geschosse.length = 0;

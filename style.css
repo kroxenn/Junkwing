@@ -88,18 +88,6 @@ button { color: var(--text); cursor: pointer; }
 #hud a:first-of-type { margin-left: auto; }
 #hud a:hover { background: var(--accent-soft); color: #fff; }
 
-#laden {
-  position: absolute;
-  z-index: 3;
-  left: 50%;
-  top: 45%;
-  transform: translate(-50%, -50%);
-  padding: 12px 20px;
-  border-radius: 12px;
-  background: var(--panel-solid);
-}
-#laden[hidden] { display: none; }
-
 #hint, #meldung {
   position: absolute;
   z-index: 3;
@@ -732,6 +720,7 @@ body.touch #hud #btnAnsicht { width: 26px; height: 24px; font-size: 13px; }
 .panel h3 { margin: 12px 0 5px; font-size: 10.5px; letter-spacing: 0.1em; }
 #baupanel { left: 10px; }
 #inspector, #fahrpanel { right: 10px; }
+#game #fahrpanel { z-index: 5; max-height: calc(100% - 250px); overflow-y: auto; }
 .ico { margin-right: 5px; opacity: 0.6; font-size: 12px; }
 .zeile { gap: 4px; margin-top: 6px; }
 #hint { top: 58px; }
@@ -907,7 +896,7 @@ body.touch.bau.chat-offen #chatForm { bottom: calc(var(--bar, 130px) + 10px); }
 #shopDialog textarea { padding: 9px 11px; border: 1px solid #ffc93366; border-radius: 8px; background: #ffffff0d; color: var(--text); font: 13px/1.4 ui-monospace, monospace; resize: vertical; }
 
 /* sensorik-paket: display am rechten rand, nur beim fahren mit sensor-teilen */
-#sensorHud { position: absolute; z-index: 3; right: 10px; top: 64px; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; pointer-events: none; }
+#sensorHud { position: absolute; z-index: 3; right: 190px; top: 114px; bottom: 64px; display: flex; flex-flow: column wrap-reverse; align-content: flex-start; align-items: flex-start; gap: 8px; pointer-events: none; }
 #sensorHud[hidden], #sensorHud .sKachel[hidden] { display: none; }
 #sensorHud .sKachel {
   --c: var(--basis, #2fe6ff); position: relative; min-width: 112px; padding: 6px 10px 8px; border-radius: 10px; overflow: hidden;
@@ -934,7 +923,7 @@ body.touch.bau.chat-offen #chatForm { bottom: calc(var(--bar, 130px) + 10px); }
   100% { transform: none; filter: none; }
 }
 @keyframes sWarn { 50% { box-shadow: 0 0 22px #ff5a4a88, inset 0 0 18px #ff5a4a33; } }
-body.touch #sensorHud { top: 44px; right: 6px; gap: 5px; transform-origin: top right; transform: scale(0.72); }
+body.touch #sensorHud { top: 44px; right: 6px; bottom: auto; flex-wrap: nowrap; align-items: flex-end; gap: 5px; transform-origin: top right; transform: scale(0.72); }
 @media (prefers-reduced-motion: reduce) { #sensorHud .sKachel.start, #sensorHud .sKachel.warn { animation: none; } }
 
 /* teile aus einem paket, das dem spieler fehlt, erscheinen nicht in der palette */
@@ -1151,3 +1140,88 @@ body.menue #raiBtn { display: none; }
 body.menue .pruefstand { display: none; }
 body.touch .pruefstand { top: 46px; bottom: auto; max-height: calc(100% - 56px - var(--bar, 130px)); }
 @media (max-width: 560px) { .pruefstand { padding: 8px 10px; } .pruefZelle { padding: 3px 7px; } .pruefZelle b { font-size: 16px; } .pruefKurve { height: 64px; margin: 6px 0; } }
+
+.miniKarte { position: absolute; z-index: 3; right: 10px; bottom: 64px; width: 168px; height: 168px; border: 1px solid var(--line); border-radius: 12px; cursor: pointer; box-shadow: 0 8px 24px #0006; }
+.miniKarte[hidden] { display: none; }
+body.bau .miniKarte { bottom: 78px; }
+body.bau:has(#inspector:not([hidden])) .miniKarte { display: none; }
+body.touch .miniKarte { top: 46px; left: 6px; right: auto; bottom: auto; width: 104px; height: 104px; }
+body.touch #chatProtokoll { top: 158px; }
+.karteGross { position: absolute; inset: 12px; z-index: 30; display: flex; gap: 10px; padding: 10px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel-solid); color: var(--text); pointer-events: auto; }
+.karteGross canvas { flex: 1 1 auto; min-width: 0; min-height: 0; border-radius: 10px; touch-action: none; cursor: crosshair; }
+.karteGross aside { flex: 0 0 300px; display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.karteGross header { display: flex; justify-content: space-between; align-items: center; }
+.karteGross button, .apPanel button, .apPanel select, .apPanel input[type=number], .dockKnopf, .naviDialog select, .naviDialog input, .karteGross input { padding: 5px 9px; border: 1px solid var(--line); border-radius: 7px; background: #ffffff14; color: var(--text); font-size: 13px; }
+.karteGross button, .apPanel button, .dockKnopf { cursor: pointer; }
+.karteGross button:disabled { opacity: 0.4; }
+.karteLeiste { display: flex; flex-wrap: wrap; gap: 6px; }
+.karteListe { overflow: auto; display: grid; gap: 5px; align-content: start; }
+.karteZeile { display: flex; align-items: center; gap: 4px; }
+.karteZeile input { flex: 1 1 auto; min-width: 0; }
+.karteZeile input.karteHoehe { flex: 0 0 74px; }
+.karteZeile i, .apFeld i { font-style: normal; font-size: 11px; color: var(--muted); }
+.karteLeer { color: var(--muted); font-size: 13px; }
+@media (max-width: 760px) { .karteGross { flex-direction: column; inset: 6px; } .karteGross aside { flex: 0 0 40%; } }
+.apPanel { position: absolute; z-index: 4; top: 56px; left: 10px; width: 236px; display: grid; gap: 6px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 12px; background: var(--panel); color: var(--text); font-size: 13px; backdrop-filter: blur(8px); pointer-events: auto; }
+.apPanel[hidden], .apPanel.zu .apRumpf, .apStatus:empty { display: none; }
+.apPanel .apKopf { border: 0; background: none; padding: 0; text-align: left; font-weight: 700; }
+.apRumpf { display: grid; grid-template-columns: minmax(0, 1fr); gap: 5px; }
+.apFeld { display: flex; align-items: center; gap: 6px; }
+.apFeld span { flex: 1 1 auto; }
+.apFeld input[type=number] { width: 84px; }
+.apReihe { display: flex; gap: 5px; }
+.apReihe > * { flex: 1 1 0; min-width: 0; }
+.apPanel button.an { background: var(--accent); color: #2a1700; font-weight: 600; }
+.apPanel button.gesperrt { opacity: 0.5; }
+.apPanel select option, .naviDialog select option { color: #000; }
+.apStatus { margin: 0; font-size: 12px; color: var(--accent); }
+body.touch .apPanel { top: 158px; left: 6px; width: 224px; box-sizing: border-box; max-height: 34vh; overflow-y: auto; }
+body.touch .apFeld input[type=number] { width: 72px; }
+.reiseTafel { position: absolute; z-index: 6; left: 50%; bottom: 140px; transform: translateX(-50%); padding: 10px 18px; border-radius: 12px; background: #060c18e6; border: 1px solid #4aa8ff88; color: #dcecff; font-weight: 700; white-space: nowrap; }
+.reiseTafel[hidden] { display: none; }
+.apReihe[hidden] { display: none !important; }
+.apPanel .apLage select { flex: 1 1 60%; }
+.apPanel .apLage input { flex: 0 1 64px; min-width: 0; width: 64px; }
+.apPanel .apLage span { flex: none; align-self: center; }
+.apPanel .apLage [hidden] { display: none; }
+.reiseTafel { display: grid; justify-items: center; gap: 2px; min-width: 320px; font-variant-numeric: tabular-nums; }
+.reiseTafel b { font-size: 34px; line-height: 1.1; letter-spacing: 0.02em; }
+.reiseTafel small { opacity: 0.6; font-weight: 500; }
+.reiseTafel span { font-size: 14px; }
+.reiseTafel i { width: 100%; height: 3px; margin-top: 6px; border-radius: 2px; background: #ffffff1f; overflow: hidden; }
+.reiseTafel u { display: block; height: 100%; background: #5ab4ff; }
+.reiseTafel.sprung { border-color: #9fd2ff; box-shadow: 0 0 34px #3c8cff88; }
+.reiseTafel.sprung b { color: #cfe8ff; text-shadow: 0 0 16px #5ab4ff; }
+.sprungBlitz { position: absolute; inset: 0; z-index: 2; pointer-events: none; opacity: 0; background: radial-gradient(circle at 50% 45%, #ffffff, #9cc9ff 45%, #1b3f8f00 80%); }
+@media (prefers-reduced-motion: reduce) { .sprungBlitz { display: none; } }
+body.menue .apPanel, body.menue .naviMarken, body.menue .miniKarte, body.menue .dockKnopf, body.bau .apPanel { display: none; }
+.dockKnopf { position: absolute; z-index: 5; left: 50%; bottom: 70px; transform: translateX(-50%); font-weight: 600; background: #12402fee; border-color: #46e0a0; }
+.dockKnopf[hidden] { display: none; }
+.funkPult { position: absolute; z-index: 6; right: 12px; top: 112px; width: 340px; max-height: 52vh; overflow: auto; display: grid; gap: 5px; padding: 10px; border-radius: 12px; background: #0c1522ee; border: 1px solid var(--line); color: var(--text); font-size: 13px; }
+.funkPult[hidden], .funkRufer[hidden] { display: none; }
+.funkPult header, .funkZeile { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.funkPult header b, .funkZeile span { flex: 1 1 100%; }
+.funkPult header b { flex: 1; }
+.funkPult button, .funkRufer { padding: 5px 10px; border: 1px solid var(--line); border-radius: 7px; background: #ffffff14; color: var(--text); font-size: 13px; cursor: pointer; touch-action: none; user-select: none; }
+.funkPult button:active, .funkPult button.an { background: #12402f; border-color: #46e0a0; }
+.funkRufer { position: absolute; z-index: 5; left: 50%; bottom: 112px; transform: translateX(-50%); font-weight: 600; }
+body.menue .funkPult, body.menue .funkRufer, body.bau .funkPult, body.bau .funkRufer { display: none; }
+body.touch .funkPult { top: 158px; right: 6px; width: 230px; max-height: 34vh; }
+.naviMarken { position: absolute; inset: 0; z-index: 2; overflow: hidden; pointer-events: none; }
+.naviMarken span { position: absolute; transform: translate(-50%, -50%); padding: 2px 8px; border-radius: 999px; background: #0c1522bb; color: #c9d6ff; font-size: 11px; white-space: nowrap; border: 1px solid #c9d6ff55; }
+.naviMarken span.punkt { color: #ffd43b; border-color: #ffd43b66; }
+.naviMarken span.rand { opacity: 0.6; }
+.naviDialog { width: min(640px, calc(100vw - 20px)); }
+.naviDialog .naviZu { position: absolute; top: 12px; right: 14px; border: 0; background: none; color: var(--muted); font-size: 18px; cursor: pointer; }
+.programmListe, .stationListe { display: grid; gap: 6px; max-height: 46vh; overflow: auto; }
+.programmZeile, .stationZeile { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; padding: 6px; border-radius: 8px; background: #ffffff0d; }
+.programmZeile input[type=number] { width: 92px; }
+.programmZeile input[type=text] { width: 70px; }
+.stationZeile > div { flex: 1 1 180px; display: grid; }
+.stationZeile small { color: var(--muted); }
+.stationZeile input[type=number] { width: 62px; }
+
+button.zurMiete { align-self: flex-start; margin-bottom: 8px; }
+.shopPaket.angesprungen { outline: 2px solid var(--accent); outline-offset: 2px; }
+.mietListe { margin: 6px 0 0; padding-left: 18px; font-size: 0.85em; }
+.mietKnoepfe { display: flex; flex-direction: column; gap: 6px; }

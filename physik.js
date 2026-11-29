@@ -1,4 +1,6 @@
 
+import { weltSchwere, imGas, hoehe } from "./weltraum.js";
+import { wellenHub, wellenZeit } from "./meerdaten.js";
 import { anbauten, traegeNach, ladeFaktor, glut } from "./motorwerk.js";
 import {
   TEILE, ORIENT, ZELLE, RAD_TIEFE, analysiere, zellMitte, teilAchse, radRadius, matVec, sprengZiele,
@@ -9,9 +11,11 @@ export const PHYSIK_TAKT = 1 / 60;
 export const ignoriere = new Set();
 
 export const LUFT0 = 1.2;
-export const dichte = h => LUFT0 * Math.exp(-Math.max(0, h) / 1500);
+export const WELTRAUM = 100000;
+export const dichte = h => LUFT0 * Math.exp(-Math.max(0, h) / 8500) * (1 - glatt(70000, WELTRAUM, h));
 const glatt = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
-export const gravFaktor = h => 1 - glatt(3000, 7000, h);
+export const gravFaktor = h => 1 - glatt(60000, WELTRAUM, h);
+export const schwereAn = t => weltSchwere(t) ?? gravFaktor(hoehe(t.y));
 
 const MOTOR_LEISTUNG = 55000;
 const MOTOR_KRAFT = 5200;
@@ -201,6 +205,7 @@ export function erzeugeFahrzeug(R, world, bauplan, opts = {}) {
   const dreh = opts.drehung || { x: 0, y: 0, z: 0, w: 1 };
   const kin = !!opts.kinematisch;
   const ana = analysiere(bauplan);
+  const anker = opts.verankert ? ana.bodies.reduce((best, b, n) => (b.masse > ana.bodies[best].masse ? n : best), 0) : undefined;
   const parts = bauplan.parts;
 
   const sitz = ana.sitz >= 0 ? parts[ana.sitz] : null;
@@ -218,7 +223,7 @@ export function erzeugeFahrzeug(R, world, bauplan, opts = {}) {
     licht: new Map(), hebel: new Map(), gruppe: [], sprengung: new Map(), gadget: new Map(), schildE: new Map(),
     sprengPos: new Map(), R, world, colliderVon: new Map(), neuGetrennt: [], sprengReihe: [], abgeloest: new Set(),
     tank: { menge: new Map(), aktiv: false }, verbrauch: opts.verbrauch !== false,
-    kampf: !!opts.kampf, zerstoert: new Set(), nachladen: new Map(), geschossArt: new Map(), schussReihe: [], schussZaehler: 0,
+    anker, kampf: !!opts.kampf, zerstoert: new Set(), nachladen: new Map(), geschossArt: new Map(), schussReihe: [], schussZaehler: 0,
     tot: null, avatarTreffer: 0, schutz: 0, spielerId: opts.spielerId ?? null, letzterTaeter: null, taeterZeit: 0,
     leben: AVATAR_LEBEN, nachladeFaktor: 1
   };
@@ -226,9 +231,11 @@ export function erzeugeFahrzeug(R, world, bauplan, opts = {}) {
   for (let bi = 0; bi < ana.bodies.length; bi++) {
     const b = ana.bodies[bi];
     const pos = add(basis, quatRot(dreh, b.ursprung));
-    const desc = kin ? R.RigidBodyDesc.kinematicPositionBased() : R.RigidBodyDesc.dynamic();
+    const starr = kin || bi === anker;
+    const desc = starr ? R.RigidBodyDesc.kinematicPositionBased() : R.RigidBodyDesc.dynamic();
     desc.setTranslation(...pos).setRotation(dreh).setCanSleep(false);
-    if (!kin) desc.setLinearDamping(0.05).setAngularDamping(0.3).setCcdEnabled(true);
+    if (!starr) desc.setLinearDamping(0.05).setAngularDamping(0.3).setCcdEnabled(true);
+    if (anker !== undefined) desc.setGravityScale(0);
     const rb = world.createRigidBody(desc);
 
     const nurRaeder = b.parts.every(i => TEILE[parts[i].t].rad);
@@ -262,7 +269,7 @@ export function erzeugeFahrzeug(R, world, bauplan, opts = {}) {
     }
 
     const radTeile = nurRaeder ? [] : b.parts.filter(i => TEILE[parts[i].t].rad);
-    if (radTeile.length && !kin) {
+    if (radTeile.length && !kin && anker === undefined) {
       const vc = world.createVehicleController(rb);
       body.vc = vc;
       for (const i of radTeile) {
@@ -303,7 +310,7 @@ export function erzeugeFahrzeug(R, world, bauplan, opts = {}) {
     veh.bodies.push(body);
   }
 
-  if (!kin) wasserVorbereiten(veh);
+  if (!kin && anker === undefined) wasserVorbereiten(veh);
 
   if (!kin) {
     for (const g of ana.gelenke) {
@@ -404,13 +411,57 @@ function nachschieben(veh, v, ml, gas, radKraft, dt) {
   }
 }
 
+const grundWerte = new WeakMap();
+export const DREH_TEMPO = 1.8;
+
+function drehraeder(veh, eingabe, dt) {
+  const gruppe = veh.gruppe[Math.max(0, veh.ana.sitzBody)];
+  let raeder = 0;
+  veh.plan.parts.forEach((p, i) => { if (p.t === "reaktionsrad" && !veh.zerstoert.has(i) && veh.gruppe[veh.ana.bodyOf[i]] === gruppe) raeder++; });
+  const sitz = sitzKoerper(veh);
+  if (!raeder || !sitz || veh.kin || eingabe.rad === false) return;
+  const koerper = veh.bodies.filter(b => veh.gruppe[b.index] === gruppe);
+  const staerke = Math.min(18, (raeder * 3200) / Math.max(1, koerper.reduce((s, b) => s + b.rb.mass(), 0)));
+  const amBoden = koerper.some(b => b.vc && b.raeder.some(r => b.vc.wheelIsInContact(r.w)));
+  const t = eingabe.rad ? new Set() : eingabe.tasten || new Set();
+  const a = eingabe.rad || eingabe.achsen || {};
+  const wert = (name, mehr, weniger) => Math.max(-1, Math.min(1, a[name] || (t.has(mehr) ? 1 : 0) - (t.has(weniger) ? 1 : 0)));
+  const rot = sitz.rb.rotation();
+  const vor = quatRot(rot, veh.vorwaerts), hoch = quatRot(rot, [0, 1, 0]);
+  const achsen = [
+    [cross(vor, hoch), wert("nick", "arrowdown", "arrowup")],
+    [hoch, wert("gier", "q", "e")],
+    [vor, wert("roll", "arrowright", "arrowleft")]
+  ];
+  const w = sitz.rb.angvel();
+  let aendern = [0, 0, 0];
+  for (const [achse, befehl] of achsen) {
+    if (!befehl && amBoden) continue;
+    const fehlt = befehl * DREH_TEMPO - dot(arr(w), achse);
+    aendern = add(aendern, scale(achse, Math.max(-staerke * dt, Math.min(staerke * dt, fehlt))));
+  }
+  for (const b of koerper) {
+    const o = b.rb.angvel();
+    b.rb.setAngvel({ x: o.x + aendern[0], y: o.y + aendern[1], z: o.z + aendern[2] }, true);
+  }
+}
+
 export function weiteGrenze(world, einheit = 5) {
   const p = world.integrationParameters;
+  let g = grundWerte.get(world);
+  if (!g) grundWerte.set(world, (g = { fehler: p.normalizedAllowedLinearError, weite: p.normalizedPredictionDistance, einheit: 0 }));
+  if (g.einheit === einheit) return world;
+  g.einheit = einheit;
   p.lengthUnit = einheit;
-  p.normalizedAllowedLinearError /= einheit;
-  p.normalizedPredictionDistance /= einheit;
+  p.normalizedAllowedLinearError = g.fehler / einheit;
+  p.normalizedPredictionDistance = g.weite / einheit;
   return world;
 }
+
+export const grenzeNachHoehe = (world, hoehen, tempo = 0) => {
+  const grund = hoehen.length && hoehen.every(h => h > 20000) ? 40 : 5;
+  return weiteGrenze(world, tempo > grund * 300 ? 2 ** Math.ceil(Math.log2(tempo / 300)) : grund);
+};
 
 export function motorFaktor(veh) {
   let hat = false, summe = 0;
@@ -574,14 +625,16 @@ export function steuere(world, veh, eingabe, dt) {
   veh.fx.clear();
 
   for (const b of veh.bodies) {
-    const h = b.rb.translation().y;
-    const luft = dichte(h) / LUFT0;
-    b.rb.setGravityScale(gravFaktor(h), false);
+    const luft = dichte(hoehe(b.rb.translation().y)) / LUFT0;
+    b.rb.setGravityScale(veh.anker === undefined ? schwereAn(b.rb.translation()) : 0, false);
     if (!veh.kin) {
-      b.rb.setLinearDamping(0.05 * luft);
-      b.rb.setAngularDamping(0.02 + 0.28 * luft);
+      const gas = imGas(b.rb.translation()) ? 1 : 0;
+      b.rb.setLinearDamping(0.05 * luft + 0.45 * gas);
+      b.rb.setAngularDamping(0.02 + 0.28 * luft + 0.9 * gas);
     }
   }
+
+  drehraeder(veh, eingabe, dt);
 
   const v = tempo(veh);
   const ml = aufladen(veh, eingabe, motorFaktor(veh), dt);
@@ -656,7 +709,7 @@ export function steuere(world, veh, eingabe, dt) {
             const rot = b.rb.rotation();
             const dir = quatRot(rot, scale(teilAchse(p), -1));
             const punkt = add(arr(b.rb.translation()), quatRot(rot, sub(zellMitte(p), b.ursprung)));
-            const luft = dichte(punkt[1]) / LUFT0;
+            const luft = dichte(hoehe(punkt[1])) / LUFT0;
             const n = (k.schub ?? 4) * 1000 * h * f * luft;
             b.rb.applyImpulseAtPoint(vec(scale(dir, n * dt)), vec(punkt), true);
             veh.fx.set(i, Math.max(0.05, h * f));
@@ -763,7 +816,8 @@ export function steuere(world, veh, eingabe, dt) {
       case "steuerflaeche": {
         const max = Math.max(0.01, ((k.winkel ?? 25) * Math.PI) / 180);
         const analog = eingabe.achsen?.[k.kanal] ?? 0;
-        const richtung = Math.max(-1, Math.min(1, (tasten.has(k.plus) ? 1 : 0) - (tasten.has(k.minus) ? 1 : 0) + analog)) * (k.gegenlauf ? -1 : 1);
+        const hand = (tasten.has(k.plus) ? 1 : 0) - (tasten.has(k.minus) ? 1 : 0) + analog;
+        const richtung = Math.max(-1, Math.min(1, eingabe.ruder?.get(i) ?? hand)) * (k.gegenlauf ? -1 : 1);
         let d = veh.ruder.get(i) ?? 0;
         const schritt = 3 * dt;
         d += Math.max(-schritt, Math.min(schritt, richtung * max - d));
@@ -840,7 +894,7 @@ function aero(veh, i, flaeche, delta, dt) {
   const alpha = Math.asin(Math.min(1, Math.abs(vn)));
   const cl = alpha < STALL ? 4.5 * alpha : Math.sin(2 * alpha);
   const cd = 0.05 + 1.2 * vn * vn;
-  const q = 0.5 * dichte(punkt[1]) * tempo * tempo * flaeche;
+  const q = 0.5 * dichte(hoehe(punkt[1])) * tempo * tempo * flaeche;
   const quer = sub(n, scale(vh, vn));
   const ql = Math.hypot(...quer);
   let kraft = scale(vh, -q * cd);
@@ -862,7 +916,7 @@ function luftwiderstand(veh, i, flaeche, dt) {
   const v = punktGeschw(b.rb, punkt);
   const tempo = Math.hypot(...v);
   if (tempo < 0.05) return;
-  let impuls = 0.5 * dichte(punkt[1]) * CW * flaeche * tempo * tempo * dt;
+  let impuls = 0.5 * dichte(hoehe(punkt[1])) * CW * flaeche * tempo * tempo * dt;
   impuls = Math.min(impuls, b.rb.mass() * tempo * 0.5);
   b.rb.applyImpulseAtPoint(vec(scale(v, -impuls / tempo)), vec(punkt), true);
 }
@@ -1140,11 +1194,20 @@ export function avatarGetroffen(veh) {
 export const druckwellen = [];
 const WELLEN_TEMPO = 340;
 const WELLEN_MIN = 1.5;
+const WELLEN_SPUER = 0.02;
+const WELLEN_ENDE = 8000;
 const WELLEN_MAX = 12;
 
 function druckBei(w, d) {
   const ref = Math.max(1, w.ref);
   return w.kraft * Math.pow(ref / Math.max(d, ref), 2);
+}
+
+export function wellenStoss(w, punkt) {
+  const d = Math.hypot(punkt[0] - w.p[0], punkt[1] - w.p[1], punkt[2] - w.p[2]);
+  if (d > w.r || d <= w.r - (w.schritt || 0) || d < 0.05) return null;
+  const druck = druckBei(w, d);
+  return druck < WELLEN_SPUER ? null : scale(sub(punkt, w.p), Math.min(30, druck * 0.25) / d);
 }
 
 export function starteDruckwelle(quelle, punkt, kraft, reichweite) {
@@ -1163,15 +1226,17 @@ function wirkeAuf(veh, w, alt, neu) {
     const d = Math.hypot(c[0] - w.p[0], c[1] - w.p[1], c[2] - w.p[2]);
     if (d <= alt || d > neu) return;
     const druck = druckBei(w, d);
-    if (druck < WELLEN_MIN) return;
-    if (schildFaengt(veh, c, 0.5, druck, 0)) return;
-    if (w.quelle?.spielerId) { veh.letzterTaeter = w.quelle.spielerId; veh.taeterZeit = Date.now(); }
+    if (druck < WELLEN_SPUER) return;
+    const schadet = veh.kampf && druck >= WELLEN_MIN;
+    if (schadet && schildFaengt(veh, c, 0.5, druck, 0)) return;
+    if (schadet && w.quelle?.spielerId) { veh.letzterTaeter = w.quelle.spielerId; veh.taeterZeit = Date.now(); }
     if (!geprueft.has(b.index)) {
       geprueft.add(b.index);
       const dir = d > 0.05 ? [(c[0] - w.p[0]) / d, (c[1] - w.p[1]) / d, (c[2] - w.p[2]) / d] : [0, 1, 0];
       const dv = Math.min(30, druck * 0.25);
       b.rb.applyImpulse(vec(scale(dir, dv * b.rb.mass())), true);
     }
+    if (!schadet) return;
     if (TEILE[p.t].sprengfest && !veh.abgeloest.has(n)) {
       if (druck >= 8 && panzerAbnutzung(veh, n, druck)) { loeseTeil(veh, n); veh.sprengReihe.push(n, 1, n); }
     } else if (KAMPF_TEILE.has(p.t) && druck >= 40) zerstoere(veh, n);
@@ -1184,11 +1249,14 @@ function aktualisiereWellen(dt, fahrzeuge) {
     const w = druckwellen[i];
     const neu = w.r + WELLEN_TEMPO * dt;
     for (const v of fahrzeuge) {
-      if (!v || v === w.quelle || !v.kampf || v.kin || v.tot) continue;
-      wirkeAuf(v, w, w.r, neu);
+      if (!v || v === w.quelle || v.kin || v.tot || !v.bodies[0]) continue;
+      const t = v.bodies[0].rb.translation();
+      const nah = Math.hypot(t.x - w.p[0], t.y - w.p[1], t.z - w.p[2]);
+      if (nah + 80 > w.r && nah - 80 <= neu) wirkeAuf(v, w, w.r, neu);
     }
+    w.schritt = neu - w.r;
     w.r = neu;
-    if (druckBei(w, w.r) < WELLEN_MIN) druckwellen.splice(i, 1);
+    if (w.r > WELLEN_ENDE) druckwellen.splice(i, 1);
   }
 }
 
@@ -1671,37 +1739,65 @@ function wasserVorbereiten(veh) {
   }
 }
 
-export function wasserKraefte(veh, wasserY, dt) {
+export function wasserKraefte(veh, wasserY, dt, zeit = wellenZeit()) {
   if (veh.kin) return;
   for (const b of veh.bodies) {
     if (!b.teile) continue;
     const rb = b.rb;
     const pos = rb.translation();
-    if (pos.y - b.umfang > wasserY) {
-      if (b.nass) { rb.setLinearDamping(0.05); rb.setAngularDamping(0.3); b.nass = 0; }
+    if (pos.y - b.umfang > wasserY + 0.5) {
+      b.nass = 0;
       continue;
     }
     const rot = rb.rotation();
     let unter = 0;
-    for (const l of b.teile) {
-      const w = quatRot(rot, l);
-      const y = pos.y + w[1];
-      if (y < wasserY) {
-        unter++;
-        rb.applyImpulseAtPoint({ x: 0, y: AUFTRIEB_BLOCK * b.teileGewicht * dt, z: 0 }, { x: pos.x + w[0], y, z: pos.z + w[2] }, true);
+    const heben = (liste, kraft, zaehlt) => {
+      for (const l of liste) {
+        const w = quatRot(rot, l);
+        const x = pos.x + w[0], y = pos.y + w[1], z = pos.z + w[2];
+        const s = Math.max(0, Math.min(1, (wasserY + wellenHub(x, z, zeit) - (y - ZELLE / 2)) / ZELLE));
+        if (s <= 0) continue;
+        if (zaehlt) unter += s;
+        rb.applyImpulseAtPoint({ x: 0, y: kraft * s * dt, z: 0 }, { x, y, z }, true);
       }
-    }
-    for (const l of b.luft) {
-      const w = quatRot(rot, l);
-      const y = pos.y + w[1];
-      const s = Math.max(0, Math.min(1, (wasserY - (y - ZELLE / 2)) / ZELLE));
-      if (s > 0) rb.applyImpulseAtPoint({ x: 0, y: AUFTRIEB_ZELLE * s * dt, z: 0 }, { x: pos.x + w[0], y, z: pos.z + w[2] }, true);
-    }
-    const anteil = b.teile.length ? unter / b.teile.length : 0;
-    b.nass = anteil;
-    rb.setLinearDamping(0.05 + 1.6 * anteil);
-    rb.setAngularDamping(0.3 + 3 * anteil);
+    };
+    heben(b.teile, AUFTRIEB_BLOCK * b.teileGewicht, true);
+    heben(b.luft, AUFTRIEB_ZELLE, false);
+    b.nass = b.teile.length ? Math.min(1, unter / b.teile.length) : 0;
+    if (b.nass > 0) wasserWiderstand(veh, b, Math.min(1, b.nass * 1.8), dt);
   }
+}
+
+function wasserWiderstand(veh, b, n, dt) {
+  const rb = b.rb;
+  const rumpf = b.luft.length > 0;
+  const sitz = sitzKoerper(veh)?.rb || rb;
+  const vor = quatRot(sitz.rotation(), veh.vorwaerts);
+  const lang = Math.hypot(vor[0], vor[2]) || 1;
+  const fx = vor[0] / lang, fz = vor[2] / lang;
+  const v = rb.linvel();
+  let laengs = v.x * fx + v.z * fz;
+  let quer = v.z * fx - v.x * fz;
+  laengs *= Math.exp(-dt * n * (rumpf ? 0.07 + 0.004 * Math.abs(laengs) : 1.4));
+  quer *= Math.exp(-dt * n * (rumpf ? 2.6 : 1.6));
+  rb.setLinvel({ x: fx * laengs - fz * quer, y: v.y * Math.exp(-dt * n * 2.4), z: fz * laengs + fx * quer }, true);
+
+  const w = rb.angvel();
+  let gier = w.y * Math.exp(-dt * n * 1.4);
+  const kippen = Math.exp(-dt * n * 3.2);
+  let kx = w.x * kippen, kz = w.z * kippen;
+  if (rumpf) {
+    const oben = quatRot(rb.rotation(), [0, 1, 0]);
+    if (oben[1] > 0.2) {
+      kx -= oben[2] * 4 * n * dt;
+      kz += oben[0] * 4 * n * dt;
+    }
+    if (Math.abs(veh.lenkung) > 0.04 && !b.raeder.some(r => b.vc?.wheelIsInContact(r.w))) {
+      const fahrt = Math.max(-1, Math.min(1, laengs / 5));
+      gier += (-veh.lenkung * fahrt * 0.85 - gier) * Math.min(1, dt * 2.4 * n);
+    }
+  }
+  rb.setAngvel({ x: kx, y: gier, z: kz }, true);
 }
 
 const HELIUM_STANDARD_KG = 45;
@@ -1717,7 +1813,7 @@ export function heliumKraefte(veh, dt) {
     if (!b.helium.length) continue;
     const rb = b.rb;
     const pos = rb.translation();
-    const dichte = Math.max(0, 1 - Math.max(0, pos.y) / 4000);
+    const dichte = Math.max(0, 1 - Math.max(0, pos.y) / 30000);
     if (dichte <= 0) continue;
     const rot = rb.rotation();
     for (const { l, f } of b.helium) {

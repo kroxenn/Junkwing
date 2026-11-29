@@ -6,6 +6,20 @@ export const MEERBODEN = -16;
 export const WELT_HALB = 25000;
 export const WELT_MITTE = [0, -708];
 
+export const WELLEN_UMLAUF = 600;
+export const WELLEN = [[38, 0.35, 0.2, 121], [21, 2.05, 0.11, 164], [11, -1.1, 0.055, 227]].map(([lang, winkel, hub, runden]) => {
+  const k = (2 * Math.PI) / lang;
+  return [Math.cos(winkel) * k, Math.sin(winkel) * k, hub, (2 * Math.PI * runden) / WELLEN_UMLAUF];
+});
+
+export const wellenZeit = () => (Date.now() / 1000) % WELLEN_UMLAUF;
+
+export function wellenHub(x, z, t) {
+  let h = 0;
+  for (const [kx, kz, hub, tempo] of WELLEN) h += hub * Math.sin(kx * x + kz * z + tempo * t);
+  return h;
+}
+
 const RAND_BAND = 900;
 const glatt = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 

@@ -44,6 +44,12 @@ const FEHLER = {
   nicht_verfuegbar: ["Gerade nicht verfügbar.", "Not available right now."],
   text_kurz: ["Bitte etwas mehr schreiben.", "Please write a bit more."],
   kein_entwickler: ["Kein aktiver Entwicklerzugang.", "No active developer access."],
+  station_voll: ["Mehr Dauerobjekte gehen nicht. Entferne zuerst eines.", "No more persistent objects possible. Remove one first."],
+  station_teile: ["Waffen, Sprengladungen und Raketen gehen bei Stationen nicht.", "Weapons, explosives and rockets are not allowed on stations."],
+  ort_ungueltig: ["An diesem Ort geht das nicht.", "Not possible at this location."],
+  ort_gesperrt: ["Direkt bei den Parkplätzen darf nichts dauerhaft stehen.", "Nothing may stay right at the parking lots."],
+  ort_belegt: ["Zu nah an einem anderen Dauerobjekt (40 m Abstand).", "Too close to another persistent object (40 m spacing)."],
+  zu_weit_voraus: ["Höchstens 90 Tage im Voraus.", "At most 90 days in advance."],
   geschuetzt: ["Das Betreiber-Konto lässt sich hier nicht löschen.", "The operator account cannot be deleted here."],
   gesperrt: ["Dieses Konto wurde vom Moderator gesperrt.", "This account was suspended by a moderator."],
   blockiert: ["Du hast dieses Konto blockiert.", "You have blocked this account."],
@@ -61,9 +67,9 @@ const minutenText = sek => {
   return L(`${min} Minute${min === 1 ? "" : "n"}`, `${min} minute${min === 1 ? "" : "s"}`);
 };
 const fehlerText = (code, daten) => {
-  if (code === "zu_viele_versuche") {
-    return L(`Zu viele Fehlversuche. Aus Sicherheitsgründen ist die Anmeldung für ${minutenText(daten?.retry)} gesperrt (Request-Timeout).`,
-      `Too many failed attempts. For security, sign-in is blocked for ${minutenText(daten?.retry)} (request timeout).`);
+  if (code === "zu_viele_versuche" && daten?.retry) {
+    return L(`Zu viele Versuche. Aus Sicherheitsgründen ist das für ${minutenText(daten.retry)} gesperrt (Request-Timeout).`,
+      `Too many attempts. For security this is blocked for ${minutenText(daten.retry)} (request timeout).`);
   }
   if (code === "login_falsch" && daten && typeof daten.left === "number") {
     return daten.left > 0
@@ -200,7 +206,9 @@ function standSetzen(teil) {
 }
 async function anmeldeTag() {
   if (!angemeldet()) return;
-  try { await anfrage("POST", "/ping"); } catch {}
+  try {
+    await anfrage("POST", "/ping");
+  } catch {}
 }
 
 function abmelden(server = true) {

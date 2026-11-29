@@ -64,8 +64,8 @@ export async function pruefeSperre() {
   return true;
 }
 
-const sperre = await pruefe();
-if (sperre !== null) {
+export const freigabe = pruefe().then(sperre => {
+  if (sperre === null) return;
   sperren(sperre);
-  await new Promise(() => {});
-}
+  return new Promise(() => {});
+});

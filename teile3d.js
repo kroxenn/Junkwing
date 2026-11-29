@@ -310,6 +310,23 @@ export function teilModell(p, nb = null) {
       g.add(flasche, hals, ventil);
       break;
     }
+    case "autopilot": {
+      g.add(box(0.46, 0.3, 0.46, farbe, 0, -0.1));
+      g.add(box(0.34, 0.06, 0.3, mat(DUNKEL), 0, 0.09));
+      const auge = new THREE.Mesh(geo("apauge", () => new THREE.SphereGeometry(0.09, 16, 10, 0, Math.PI * 2, 0, Math.PI / 2)), leuchte("#46e0a0", 1.4));
+      auge.position.set(0, 0.12, -0.04);
+      g.add(auge, box(0.03, 0.18, 0.03, mat("#c9ced6", CHROM), 0.16, 0.18, 0.14));
+      break;
+    }
+    case "reaktionsrad": {
+      const alu = mat("#c9ced6", CHROM);
+      g.add(box(0.46, 0.1, 0.46, farbe, 0, -0.2));
+      const reif = new THREE.Mesh(geo("reif", () => new THREE.TorusGeometry(0.17, 0.045, 10, 28)), alu);
+      reif.rotation.x = Math.PI / 2;
+      const quer = new THREE.Mesh(reif.geometry, mat(DUNKEL));
+      g.add(reif, quer, zyl(0.05, 0.05, 0.34, alu, 0, -0.02, 0, 12));
+      break;
+    }
     case "verschluss": {
       const stahl = mat("#2b2f36", { metalness: 0.1, roughness: 0.7 });
       g.add(box(ZELLE - 0.004, ZELLE - 0.004, ZELLE - 0.004, farbe));
@@ -456,6 +473,16 @@ export function teilModell(p, nb = null) {
       out.emit = [0, 0.14, 0];
       break;
     }
+    case "fernsteuerung": {
+      g.add(box(0.34, 0.1, 0.26, mat("#232a33", { metalness: 0.35, roughness: 0.5 }), 0, -0.2));
+      g.add(box(0.35, 0.02, 0.27, farbe, 0, -0.16));
+      const stab = zyl(0.008, 0.014, 0.42, mat("#c9ced6", CHROM), 0.11, 0.05, -0.07, 8);
+      stab.rotation.z = -0.14;
+      g.add(stab);
+      g.add(zyl(0.028, 0.028, 0.03, leuchte("#ff4d5e", 1.8), 0.14, 0.27, -0.07, 10));
+      g.add(zyl(0.025, 0.025, 0.025, leuchte("#46e0a0", 1.5), -0.1, -0.14, 0.06, 10));
+      break;
+    }
     case "stoersender": {
       g.add(box(0.3, 0.05, 0.3, mat(DUNKEL), 0, -0.225));
       g.add(zyl(0.02, 0.03, 0.34, mat("#3b3f45", { metalness: 0.3, roughness: 0.5 }), 0, -0.05, 0, 10));
@@ -501,6 +528,29 @@ export function teilModell(p, nb = null) {
       schlauch.rotation.z = Math.PI / 2;
       g.add(schlauch);
       out.emit = [0, 0.15, 0];
+      break;
+    }
+    case "dock": {
+      g.add(zyl(0.2, 0.22, 0.34, mat("#8d949e", CHROM), 0, -0.08, 0, 18));
+      const kragen = new THREE.Mesh(geo("dockkragen", () => new THREE.TorusGeometry(0.19, 0.045, 10, 28)), mat("#e9edf2", { roughness: 0.35, metalness: 0.4 }));
+      kragen.rotation.x = Math.PI / 2;
+      kragen.position.y = 0.2;
+      g.add(kragen);
+      g.add(zyl(0.09, 0.09, 0.04, leuchte("#46e0a0", 1.4), 0, 0.1, 0, 16));
+      for (const [x, z] of [[0.19, 0], [-0.19, 0], [0, 0.19], [0, -0.19]]) g.add(box(0.07, 0.07, 0.07, mat("#f5a524", { roughness: 0.5 }), x * 0.92, 0.19, z * 0.92));
+      break;
+    }
+    case "sensormodul": {
+      g.add(box(0.46, 0.26, 0.46, mat("#232a33", { metalness: 0.3, roughness: 0.5 }), 0, -0.12));
+      g.add(box(0.47, 0.04, 0.47, farbe, 0, -0.04));
+      const licht = leuchte(p.k?.farbe || "#7de0ff", 1.6);
+      for (const [x, z, h] of [[-0.12, -0.12, 0.09], [0.12, -0.12, 0.05], [-0.12, 0.12, 0.05], [0.12, 0.12, 0.12]]) g.add(zyl(0.06, 0.07, h, mat("#c9ced6", CHROM), x, 0.01 + h / 2, z, 14));
+      const dreher = new THREE.Group();
+      dreher.position.y = 0.16;
+      dreher.add(new THREE.Mesh(geo("modkern", () => new THREE.OctahedronGeometry(0.07)), licht));
+      g.add(dreher);
+      out.emit = [0, 0.24, 0];
+      out.sensor = { typ: "sensormodul", anim: (t, v) => { dreher.rotation.y = t * (1 + 5 * v); licht.emissiveIntensity = 1 + 3 * v; } };
       break;
     }
     case "lidar": {
@@ -948,24 +998,24 @@ export function figurAktualisieren(group, color) {
     return mesh;
   };
 
-  part(new THREE.CapsuleGeometry(0.26, 0.42, 6, 16), clothes, 0, 0.9, 0);
-  part(new THREE.CylinderGeometry(0.05, 0.06, 0.1, 10), neutral, 0, 1.24, 0);
-  part(new THREE.SphereGeometry(0.19, 24, 18), neutral, 0, 1.42, 0);
+  part(new THREE.CapsuleGeometry(0.165, 0.5, 6, 16), clothes, 0, 0.9, 0).scale.z = 0.8;
+  part(new THREE.CylinderGeometry(0.042, 0.05, 0.13, 10), neutral, 0, 1.25, 0);
+  part(new THREE.SphereGeometry(0.165, 24, 18), neutral, 0, 1.44, 0);
 
-  const armGeo = new THREE.CapsuleGeometry(0.075, 0.32, 4, 10);
-  const handGeo = new THREE.SphereGeometry(0.068, 12, 10);
-  const leftArm = new THREE.Group(); leftArm.position.set(-0.33, 1.1, 0); group.add(leftArm);
-  const rightArm = new THREE.Group(); rightArm.position.set(0.33, 1.1, 0); group.add(rightArm);
+  const armGeo = new THREE.CapsuleGeometry(0.052, 0.36, 4, 10);
+  const handGeo = new THREE.SphereGeometry(0.052, 12, 10);
+  const leftArm = new THREE.Group(); leftArm.position.set(-0.222, 1.12, 0); group.add(leftArm);
+  const rightArm = new THREE.Group(); rightArm.position.set(0.222, 1.12, 0); group.add(rightArm);
   for (const arm of [leftArm, rightArm]) {
     arm.userData.figurTeil = true;
     part(armGeo, clothes, 0, -0.2, 0, arm);
     part(handGeo, neutral, 0, -0.47, 0, arm);
   }
 
-  const legGeo = new THREE.CapsuleGeometry(0.09, 0.3, 4, 10);
-  const schuhGeo = new THREE.BoxGeometry(0.17, 0.08, 0.28);
-  const leftLeg = new THREE.Group(); leftLeg.position.set(-0.14, 0.5, 0); group.add(leftLeg);
-  const rightLeg = new THREE.Group(); rightLeg.position.set(0.14, 0.5, 0); group.add(rightLeg);
+  const legGeo = new THREE.CapsuleGeometry(0.068, 0.34, 4, 10);
+  const schuhGeo = new THREE.BoxGeometry(0.12, 0.08, 0.24);
+  const leftLeg = new THREE.Group(); leftLeg.position.set(-0.093, 0.5, 0); group.add(leftLeg);
+  const rightLeg = new THREE.Group(); rightLeg.position.set(0.093, 0.5, 0); group.add(rightLeg);
   for (const leg of [leftLeg, rightLeg]) {
     leg.userData.figurTeil = true;
     part(legGeo, hose, 0, -0.21, 0, leg);

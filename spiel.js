@@ -1,4 +1,4 @@
-import { pruefeSperre } from "./killswitch.js";
+import { pruefeSperre, freigabe } from "./killswitch.js";
 import * as THREE from "three";
 import RAPIER from "./lib/rapier.mjs";
 import * as BAU from "./bau.js";
@@ -13,6 +13,7 @@ import { meerRand, baueMeer, hafenStart, WASSER_Y } from "./meer.js";
 import * as FK from "./fightkarten.js";
 import { erzeugeNpcSteuerung } from "./npc.js";
 import * as TON from "./ton.js";
+import { erzeugeKlangwerk } from "./klangwerk.js";
 import * as KE from "./karteneditor.js";
 import { startKarten, oeffneKarten } from "./karten.js";
 import { Konto } from "./accounts.js";
@@ -24,6 +25,15 @@ import { sitzRechte, filtereEingabe, fremdeEingabe, mischeEingaben } from "./ein
 import { messeSensoren, animiereSensoren, erzeugeSensorHud } from "./sensorik.js";
 import { richtMotoren, richtTasten } from "./zielen.js";
 import { flammenAus } from "./motorwerk.js";
+import { erzeugeHimmel } from "./fernbild.js";
+import { erzeugePlaneten, erzeugeBodenBild, erzeugeSprung, asteroidenBilder, sonnenStand } from "./tagnacht.js";
+import { rahmenFuer, lage, reise, reisePhase, welt, setzeLage, hoehe as ueberGrund, basisHoehe, imGas, wasserHoehe, bodenUnter, ankerNeu, erzeugeBoden, globalOrt, LICHTJAHR } from "./weltraum.js";
+import { erzeugeAsteroiden, AB_HOEHE, AB_HOEHE_FREMD } from "./asteroiden.js";
+import { erzeugeDeck } from "./deck.js";
+import { erzeugeWolken, schattenAufAlles } from "./wolken.js";
+import { alleInseln } from "./meer.js";
+import { startNavigation } from "./navi.js";
+import { flaechenSchluessel } from "./autopilot.js";
 import { startPruefstand } from "./pruefstand.js";
 import { erzeugeRunde } from "./kampfrunde.js";
 import { startHilfe } from "./hilfe.js";
@@ -47,7 +57,16 @@ const EN = !!window.WG && WG.lang === "en";
 const TEXTE = {
   "Auftrieb": "Lift",
   "Ton": "Sound",
+  "Fernsteuerung": "Remote control",
+  "Fernsteuerung an/aus": "Remote control on/off",
+  "Remote Controls: mit der Taste übernimmst du dein Fahrzeug aus der Ferne, egal wo deine Figur steht. Die Kamera folgt dem Fahrzeug, deine Figur bleibt stehen. Nicht im Fight-Modus, und das Teil muss heil am Fahrzeug sein.": "Remote Controls: press the key to take over your vehicle from anywhere, wherever your character is. The camera follows the vehicle, your character stays put. Not in fight mode, and the part has to be intact on the vehicle.",
+  "Fernsteuerung beenden (X)": "End remote control (X)",
+  "Fernsteuerung an": "Remote control on",
+  "Fernsteuerung aus": "Remote control off",
+  "Im Fight-Modus gibt es keine Fernsteuerung": "No remote control in fight mode",
+  "Schwerelos: Leertaste hoch, Umschalt runter, oder in Blickrichtung laufen": "Weightless: space up, shift down, or move where you look",
   "Stumm": "Muted",
+  "Leise": "Quiet",
   "nein": "no",
   "ja": "yes",
   "Andere Spieler dürfen steuern": "Other players may steer",
@@ -188,7 +207,7 @@ const TEXTE = {
   "Zum Laden erst in den Baumodus wechseln": "Switch to build mode to load", "Fahrzeug aus dem Konto geladen": "Vehicle loaded from your account", "Fahrzeug geladen": "Vehicle loaded", "du": "you", "Zum Chatten anmelden": "Sign in to chat", "gehört einem registrierten Konto. Du heißt hier „Gast“ – melde dich an oder wähle im Konto einen anderen Namen.": "belongs to a registered account. You are called “Guest” here – sign in or pick another name in your account.", "Auch Werte außerhalb des Reglers sind möglich": "Values outside the slider range are possible too", "Wert auf die zulässige Grenze begrenzt": "Value limited to the allowed maximum", "Ansicht umschalten (C)": "Switch view (C)", "Ansicht: Verfolger": "View: chase", "Ansicht: Verfolger nah": "View: chase close", "Ansicht: Ich-Perspektive": "View: first person", "Raum": "Room", "Raum voll": "Room full", "Du bist vom Moderator stummgeschaltet": "You have been muted by a moderator", "Zum Chatten musst du angemeldet sein": "You need to be signed in to chat", "Zum Chatten bitte anmelden (👤)": "Sign in to chat", "Nachricht (Enter)": "Message (Enter)", "Profil ansehen": "View profile", "Gast ohne Konto": "Guest without account",
   "Offline": "Offline", "Verbinde …": "Connecting …", "Online": "Online",
   "Offline – du kannst trotzdem bauen und fahren": "Offline – you can still build and drive",
-  "frei": "free", "Aussteigen (X)": "Get out (X)", "Einsteigen (X)": "Get in (X)", "schwerelos": "weightless",
+  "frei": "free", "Aussteigen (X)": "Get out (X)", "Einsteigen (X)": "Get in (X)", "schwerelos": "weightless", "Weltraum": "space", "Mond": "Moon",
   "Losfahren": "Drive", "Zum Parkplatz": "To parking lot", "zurück": "back", "KAMERA": "CAMERA", "Gast": "Guest",
   "Startbahn · 1,4 km": "Runway · 1.4 km", "Start: Parkplatz": "Start: parking lot", "Start: Hafen": "Start: harbour", "Start: Haus": "Start: house", "Haus bauen (Editor)": "Build a house (editor)", "Haus gewählt": "House chosen", "Inventar (I)": "Inventory (I)", "Abgeschlossen – dir fehlt der Hausschlüssel": "Locked – you need the house key", "Abgeschlossen – du brauchst den Autoschlüssel": "Locked – you need the car key", "Kein Autoschlüssel im Inventar: du stehst neben dem abgeschlossenen Fahrzeug": "No car key in your inventory: you stand next to the locked vehicle", "Hausschlüssel im Inventar": "House key in your inventory", "Ersatzschlüssel gemacht": "Spare key made", "Keine Antwort vom Server": "No answer from the server", "Hier wohnt gerade niemand": "Nobody lives here right now", "Truhe": "Chest", "Briefkasten": "Mailbox", "Tür schließen (E)": "Close door (E)", "Innentür öffnen (E)": "Open inner door (E)", "Tür aufschließen (E)": "Unlock door (E)", "Tür: abgeschlossen": "Door: locked", "Klappe öffnen / schließen (E)": "Open / close hatch (E)", "Truhe öffnen (E)": "Open chest (E)", "Briefkasten öffnen (E)": "Open mailbox (E)", "Inventar voll": "Inventory full", "→ Großer Parkplatz": "→ Big parking lot", "→ Zum Haus": "→ Back to the house", "→ Hafen": "→ Harbour", "Hauptmenü": "Main menu", "Start: Flugplatz": "Start: airfield", "Öffnen / Schließen (E)": "Open / close (E)", "Hafen": "Harbour",
   "Weltrand: du tauchst auf der anderen Seite auf": "World edge: you reappear on the other side",
@@ -221,6 +240,13 @@ const TEXTE = {
   "Engines Plus: Der Turbolader braucht Drehzahl und kommt mit kurzer Verzögerung, bringt dann viel Leistung. Er wirkt nur mit einem Motor-Baustein; jeder weitere zählt halb.": "Engines Plus: the turbocharger needs revs and arrives with a short delay, then adds a lot of power. It only works with an engine block; every further one counts half.",
   "Engines Plus: Der Kompressor drückt sofort, ohne Verzögerung, etwas schwächer als ein Turbo bei gleichem Druck. Er wirkt nur mit einem Motor-Baustein; jeder weitere zählt halb.": "Engines Plus: the supercharger pushes at once, without delay, a bit weaker than a turbo at the same pressure. It only works with an engine block; every further one counts half.",
   "Engines Plus: Taste halten und beim Gasgeben gibt es zusätzliche PS, bis die Flasche leer ist (ein Neustart füllt sie). Braucht einen Motor-Baustein.": "Engines Plus: hold the key while on the throttle for extra horsepower until the bottle is empty (restarting refills it). Needs an engine block.",
+  "Dock": "Docking port",
+  "Andockstelle: zwei Docks rasten Fläche an Fläche ein. Am Fahrzeug eines anbauen, dann im Autopilot-Panel innerhalb von 200 m auf Andocken drücken.": "Docking port: two docks lock face to face. Fit one to your vehicle, then press Dock in the autopilot panel within 200 m.",
+  "Autopilot": "Autopilot", "Reaktionsrad": "Reaction wheel", "Sensor-Kombimodul": "Sensor module",
+  "Steuerflächen": "Control surfaces", "alle benutzen": "use all", "nur ausgewählte": "selected only", "keine": "none", "Noch keine Steuerfläche gebaut": "No control surface built yet", "Eigene Taste": "Own key", "Nase hoch": "Nose up", "Nase runter": "Nose down", "Rollen rechts": "Roll right", "Rollen links": "Roll left", "Gieren rechts": "Yaw right", "Gieren links": "Yaw left", "Taste entfernen": "Remove key", "Reaktionsrad benutzen": "Use reaction wheel", "Antriebe benutzen": "Use thrusters", "Gas und Lenkung der Räder": "Wheel throttle and steering", "Regelstärke": "Control strength", "Wendigkeit": "Agility", "Dämpfung": "Damping", "Max. Neigung": "Max. pitch", "Max. Querlage": "Max. bank",
+  "Sensorik: alle fünf Sensoren in einem Block (Lidar, Ortungsradar, Gyro, Höhenmesser, G-Kraft), mit demselben Display. Dafür deutlich schwerer. Der Lidar misst in Richtung der Oberseite.": "Sensors: all five sensors in one block (lidar, tracking radar, gyro, altimeter, g-force) with the same display. Much heavier in return. The lidar measures towards the top side.",
+  "Navigation: Kurs, Tempo und Höhe halten, ausrichten und anhalten sind gratis. Zielflug, Routen und Programme kommen mit dem Pack Navigation. Das Panel erscheint beim Fahren.": "Navigation: holding heading, speed and altitude, aligning and stopping are free. Target flight, routes and programs come with the Navigation pack. The panel appears while driving.",
+  "Navigation: dreht das Fahrzeug auch ohne Luft. Q und E gieren, Pfeiltasten nicken und rollen. In der Luft und im All stabilisiert es von selbst. Mehr Masse braucht mehr Räder.": "Navigation: turns the vehicle even without air. Q and E yaw, arrow keys pitch and roll. In the air and in space it stabilises by itself. More mass needs more wheels.",
   "Motor": "Engine", "Geschütz": "Cannon", "Geschützverschluss": "Cannon breech", "Munitionslager": "Ammo rack",
   "Leistung": "Power", "Kaliber": "Calibre", "Geschossdurchmesser": "Shell diameter", "Fasst": "Holds", "Schuss": "rounds",
   "Schiessen": "Fire", "Haltekraft": "Holding force", "Drehkraft": "Turning force",
@@ -236,6 +262,11 @@ const TEXTE = {
     "Storage for rounds of one calibre (one cell, 0.125 m³). The larger the calibre, the fewer rounds fit. A breech only fires if a rack on the same rigid part of the vehicle matches its shell diameter exactly. A rack right next to the breech doubles its reload speed. A hit makes the remaining ammo explode. A rack holds exactly one shell type: HE blasts the surroundings, AP hits one part hard, HEAT punches through blocks but does less damage than AP. Fight mode only.",
 };
 window.bastelkarreTr = s => tr(s);
+function hoechstens(was, ms) {
+  return Promise.race([was, new Promise(res => setTimeout(() => res(null), ms))]);
+}
+let begruesst;
+const ersterStand = new Promise(res => (begruesst = res));
 function tr(s) {
   if (!EN || typeof s !== "string") return s;
   if (TEXTE[s] !== undefined) return TEXTE[s];
@@ -279,6 +310,7 @@ scene.background = new THREE.Color("#000008");
 scene.fog = new THREE.Fog("#cdebf5", 150, 1300);
 
 const camera = new THREE.PerspectiveCamera(60, innerWidth / innerHeight, 0.1, 2500);
+const KLANG = erzeugeKlangwerk(camera);
 const renderer = new THREE.WebGLRenderer({ antialias: true });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.setSize(innerWidth, innerHeight);
@@ -300,120 +332,102 @@ sonne.shadow.bias = -0.0004;
 sonne.shadow.normalBias = 0.03;
 scene.add(sonne, sonne.target);
 
-const himmel = new THREE.Mesh(
-  new THREE.SphereGeometry(2300, 32, 16),
-  new THREE.ShaderMaterial({
-    side: THREE.BackSide,
-    depthWrite: false,
-    fog: false,
-    uniforms: { raum: { value: 0 } },
-    vertexShader: "varying vec3 vR; void main() { vR = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
-    fragmentShader: `
-      varying vec3 vR;
-      uniform float raum;
-      void main() {
-        vec3 horizont = vec3(0.847, 0.941, 0.969);
-        vec3 oben = vec3(0.373, 0.706, 0.941);
-        vec3 himmel = mix(horizont, oben, smoothstep(0.0, 0.75, vR.y));
-        gl_FragColor = vec4(mix(himmel, vec3(0.0, 0.0, 0.01), raum), 1.0);
-      }`
-  })
-);
-himmel.renderOrder = -10;
-himmel.frustumCulled = false;
-scene.add(himmel);
-
-const sterne = (() => {
-  const n = 1800, pos = new Float32Array(n * 3);
-  let seed = 4242;
-  const rnd = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
-  for (let i = 0; i < n; i++) {
-    const z = rnd() * 2 - 1, a = rnd() * Math.PI * 2, r = Math.sqrt(1 - z * z);
-    pos.set([Math.cos(a) * r * 2200, z * 2200, Math.sin(a) * r * 2200], i * 3);
-  }
-  const g = new THREE.BufferGeometry();
-  g.setAttribute("position", new THREE.BufferAttribute(pos, 3));
-  const p = new THREE.Points(g, new THREE.PointsMaterial({ color: 0xffffff, size: 1.8, sizeAttenuation: false, transparent: true, opacity: 0, depthWrite: false, fog: false }));
-  p.renderOrder = -9;
-  p.frustumCulled = false;
-  scene.add(p);
-  return p;
-})();
-
-function erdTextur() {
-  const w = 1024, h = 512;
-  const c = document.createElement("canvas");
-  c.width = w; c.height = h;
-  const ctx = c.getContext("2d");
-  ctx.fillStyle = "#1d5fa8";
-  ctx.fillRect(0, 0, w, h);
-  let seed = 77;
-  const rnd = () => ((seed = (seed * 16807) % 2147483647) - 1) / 2147483646;
-  for (let i = 0; i < 90; i++) {
-    const x = rnd() * w, y = h * (0.12 + rnd() * 0.76), r = 14 + rnd() * 70;
-    ctx.fillStyle = ["#3f8f4a", "#4f9a55", "#b7a26b", "#2f7a3f"][i % 4];
-    for (let k = 0; k < 6; k++) {
-      ctx.beginPath();
-      ctx.ellipse(x + (rnd() - 0.5) * r, y + (rnd() - 0.5) * r * 0.6, r * (0.4 + rnd() * 0.6), r * (0.25 + rnd() * 0.4), rnd() * 3, 0, Math.PI * 2);
-      ctx.fill();
-    }
-  }
-  ctx.fillStyle = "#f4f8ff";
-  ctx.fillRect(0, 0, w, 26);
-  ctx.fillRect(0, h - 26, w, 26);
-  for (let i = 0; i < 70; i++) {
-    ctx.fillStyle = `rgba(255,255,255,${0.25 + rnd() * 0.35})`;
-    ctx.beginPath();
-    ctx.ellipse(rnd() * w, rnd() * h, 20 + rnd() * 90, 4 + rnd() * 12, (rnd() - 0.5) * 0.6, 0, Math.PI * 2);
-    ctx.fill();
-  }
-  const t = new THREE.CanvasTexture(c);
-  t.colorSpace = THREE.SRGBColorSpace;
-  return t;
-}
-const erde = new THREE.Group();
-erde.add(new THREE.Mesh(new THREE.SphereGeometry(1, 48, 32), new THREE.MeshStandardMaterial({ map: erdTextur(), roughness: 1, fog: false })));
-const erdHuelle = new THREE.Mesh(
-  new THREE.SphereGeometry(1.05, 48, 32),
-  new THREE.MeshBasicMaterial({ color: "#6bb8ff", transparent: true, opacity: 0.2, side: THREE.BackSide, depthWrite: false, fog: false })
-);
-erde.add(erdHuelle);
-erde.scale.setScalar(420);
-erde.visible = false;
-scene.add(erde);
-const ERDE_RICHTUNG = new THREE.Vector3(0.35, -0.7, -0.6).normalize();
+const himmel = erzeugeHimmel();
+scene.add(himmel.mesh);
+const weltenBild = erzeugePlaneten(scene);
+const brockenBild = asteroidenBilder(scene);
+const gasFarbe = new THREE.Color();
+const bodenBild = erzeugeBodenBild(scene);
+const sprungBild = erzeugeSprung(scene);
+const luftFarbe = new THREE.Color();
+let sprungWeit = false;
+schattenAufAlles();
+const wolken = erzeugeWolken(scene, { dicht: !matchMedia("(pointer: coarse)").matches });
 const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
-const nebelFarbe = new THREE.Color("#cdebf5"), schwarz = new THREE.Color("#000008");
-function aktualisiereHimmel(zeit) {
-  const raum = smooth(1500, 5000, camera.position.y);
-  const nah = aktiveKamera !== null ? 0.1 : Math.min(1, 0.1 + Math.max(0, camera.position.y) * 0.002);
-  if (camera.near !== nah) {
+const nebelFarbe = new THREE.Color("#cdebf5"), hochDunst = new THREE.Color("#4d8ceb"), wattig = new THREE.Color("#dfe6ef");
+const sonnenWinkel = new THREE.Vector3(-18, 34, 14).normalize();
+const nachtDunst = new THREE.Color("#03060d"), mondRichtung = new THREE.Vector3(), lichtRichtung = new THREE.Vector3();
+const SONNE_WARM = new THREE.Color(0xfff0d2), MONDLICHT = new THREE.Color(0x8fa8d8), ABENDLICHT = new THREE.Color(0xff9a55);
+let tagAnteil = 1;
+let inWolke = 0;
+function aktualisiereHimmel(dt) {
+  const drueben = reise.an ? null : welt();
+  const fort = reise.an || !!drueben;
+  const h = Math.max(0, ueberGrund(camera.position.y));
+  const raum = fort ? 1 : smooth(12000, 95000, h);
+  const nah = aktiveKamera !== null || ansicht === 2 ? 0.1 : Math.min(0.6, 0.1 + h * 0.002);
+  const fern = drueben && h < 60000 ? 90000 : Math.min(9000, 2500 + Math.round(h / 100) * 300);
+  if (camera.near !== nah || camera.far !== fern) {
     camera.near = nah;
+    camera.far = fern;
     camera.updateProjectionMatrix();
   }
-  himmel.position.copy(camera.position);
-  sterne.position.copy(camera.position);
-  himmel.material.uniforms.raum.value = raum;
-  sterne.material.opacity = smooth(0.35, 0.9, raum);
-  scene.fog.color.copy(nebelFarbe).lerp(schwarz, raum);
-  scene.fog.near = 150 + raum * 3000;
-  scene.fog.far = 1300 + raum * 40000;
-  hemi.intensity = 1.6 * (1 - 0.82 * raum);
-  erde.visible = raum > 0.2;
-  if (erde.visible) {
-    erde.position.copy(camera.position).addScaledVector(ERDE_RICHTUNG, 1800);
-    erde.rotation.y = zeit * 0.00002;
-    erdHuelle.material.opacity = 0.2 * raum;
+  sonnenWinkel.fromArray(sonnenStand(Date.now()));
+  tagAnteil = smooth(-0.12, 0.2, sonnenWinkel.y);
+  scene.fog.color.copy(nebelFarbe).lerp(hochDunst, raum).lerp(nachtDunst, 1 - Math.max(tagAnteil, raum * 0.5));
+  scene.fog.near = fort ? 4e7 : 150 + h * 1.2;
+  scene.fog.far = fort ? 5e7 : 1300 + h * 5;
+  const lufthuelle = drueben?.art === "fest" ? drueben.atmosphaere : null;
+  const duenn = lufthuelle ? lufthuelle.dichte * Math.exp(-h / 9000) : 0;
+  if (duenn > 0.02) {
+    luftFarbe.set(lufthuelle.farbe).multiplyScalar(0.06 + 0.94 * smooth(-0.15, 0.25, sonnenStand(Date.now())[1]));
+    scene.fog.color.copy(luftFarbe);
+    scene.fog.near = 60 + h * 2;
+    scene.fog.far = 2200 + 26000 / duenn + h * 8;
   }
+  const sprung = reise.an ? reisePhase().staerke : 0;
+  sprungBild.takt(camera, dt, sprung);
+  if (sprung > 0 || sprungWeit) {
+    sprungWeit = sprung > 0;
+    camera.fov = 60 + 32 * sprung;
+    camera.updateProjectionMatrix();
+  }
+  const dick = wolken.takt(camera, dt, { sonne: sonnenWinkel, nebel: scene.fog.color, raum, tag: tagAnteil });
+  inWolke += (dick - inWolke) * Math.min(1, dt * 5);
+  if (inWolke > 0.01) {
+    scene.fog.color.lerp(wattig, inWolke * Math.max(0.05, tagAnteil));
+    scene.fog.near += (1 - scene.fog.near) * inWolke;
+    scene.fog.far += (110 - scene.fog.far) * Math.sqrt(inWolke);
+  }
+  const wolkig = !reise.an && imGas(camera.position);
+  if (wolkig) {
+    gasFarbe.set(wolkig.farben[0]).multiplyScalar(0.12 + 0.88 * Math.max(0, sonnenWinkel.y * 0.5 + 0.5));
+    scene.fog.color.copy(gasFarbe);
+    scene.fog.near = 4;
+    scene.fog.far = 260;
+  }
+  const anders = { art: fort ? (drueben ? 1 : 2) : 0, r: drueben?.r, gas: drueben?.art === "gas", saat: reise.an ? sprung : (drueben?.saat || 0) % 17, luft: lufthuelle, farben: drueben?.farben, hoehe: h, X: lage.ax + camera.position.x, Z: lage.az + camera.position.z };
+  himmel.folge(camera, raum, inWolke, sonnenWinkel, tagAnteil, wolkig ? gasFarbe.clone().convertLinearToSRGB() : null, anders);
+  bodenBild.takt(camera);
+  mondRichtung.copy(weltenBild.folge(camera, sonnenWinkel, tagAnteil * (1 - raum)));
+  const direkt = Math.max(smooth(-0.03, 0.18, sonnenWinkel.y), raum);
+  hemi.intensity = 1.6 * (1 - 0.7 * raum) * (0.025 + 0.975 * Math.max(tagAnteil, raum * 0.35));
+  if (drueben) hemi.intensity = (drueben.atmosphaere ? 0.3 : 0.12) + 0.75 * Math.max(0, sonnenWinkel.y);
+  if (direkt > 0.004) {
+    lichtRichtung.copy(sonnenWinkel);
+    sonne.color.copy(ABENDLICHT).lerp(SONNE_WARM, Math.max(smooth(0.05, 0.4, sonnenWinkel.y), raum));
+    sonne.intensity = 2.6 * direkt;
+  } else {
+    lichtRichtung.copy(mondRichtung);
+    sonne.color.copy(MONDLICHT);
+    sonne.intensity = 0.09 * (1 - mondRichtung.dot(sonnenWinkel)) * 0.5 * smooth(0.03, 0.12, -sonnenWinkel.y);
+  }
+  sonne.position.copy(sonne.target.position).addScaledVector(lichtRichtung, 42);
 }
 
 const rauch = new Partikel(scene, 4500, false);
 const feuer = new Partikel(scene, 3000, true);
 
-await RAPIER.init();
-$("#laden").hidden = true;
+const weltAnfrage = ladeWeltDaten("welt.json");
+const eigeneWelt = hoechstens(Konto.anfrage("GET", "/world"), 3500).catch(() => null);
+window.LADE?.stufe(0.45, "Physik wird gestartet", "Starting physics");
+await Promise.all([freigabe, RAPIER.init()]);
+await window.LADE?.stufe(0.55, "Gelände wird geladen", "Loading terrain");
 const world = PH.weiteGrenze(new RAPIER.World({ x: 0, y: -9.81, z: 0 }));
+const planetBoden = erzeugeBoden({ RAPIER, world });
+const deck = erzeugeDeck(RAPIER);
+const asteroiden = erzeugeAsteroiden({ RAPIER, world, dazu: brockenBild.dazu, weg: brockenBild.weg });
 
 const LOT_K = 5;
 const LOT_ANZAHL = 20;
@@ -733,16 +747,17 @@ function baueWelt() {
   }
 }
 
-const WELTDATEN = await ladeWeltDaten("welt.json");
+const WELTDATEN = await weltAnfrage;
 // grundstücke und assets aus dem welt-editor (konten-server); ohne sie oder ohne gelände gilt die alte reihe aus 20 grundstücken
 let WELT = null;
 try {
-  const r = await Promise.race([Konto.anfrage("GET", "/world"), new Promise(res => setTimeout(() => res(null), 3500))]);
-  WELT = bereinigeWelt(r?.welt);
+  WELT = bereinigeWelt((await eigeneWelt)?.welt);
 } catch {}
+await window.LADE?.stufe(0.65, "Welt wird aufgebaut", "Building the world");
 const PLAETZE = WELT?.plaetze.length && WELTDATEN ? WELT.plaetze : null;
 const gebauteKarten = [];
 const bodenHoehe = (x, z) => {
+  if (lage.welt !== "erde") return bodenUnter({ x, z });
   for (const k of gebauteKarten) {
     if (Math.abs(x - k.mitte[0]) <= FK.KARTEN_GROESSE / 2 && Math.abs(z - k.mitte[1]) <= FK.KARTEN_GROESSE / 2) return k.hoehe(x, z);
   }
@@ -755,6 +770,14 @@ const pylonen = [];
 if (WELTDATEN) meerRand(WELTDATEN);
 baueWelt();
 const meer = WELTDATEN ? baueMeer({ RAPIER, world, scene, box: statischeBox, schild: textSprite, d: WELTDATEN, hafenName: tr("Hafen") }) : null;
+if (WELTDATEN) himmel.setzeKarte(WELTDATEN, {
+  inseln: alleInseln(WELTDATEN),
+  flaechen: [
+    [0, (WELT_N + WELT_S) / 2, WELT_X * 2, WELT_S - WELT_N, "#a9a79f"], [180, -620, 40, 1400, "#34373b"],
+    ...Array.from({ length: LOT_ANZAHL }, (_, i) => [lotPos(i).x, lotPos(i).z, 12.4 * LOT_K, 12.4 * LOT_K, "#d6d1c7"]),
+    ...lotIds().flatMap(i => { const p = hausPos(i); return [[p.x, p.z, 44, 60, "#74b35f"], [p.x, p.z, 16, 12, "#a4533d"]]; })
+  ]
+});
 
 // häuser (haus.js): feste häuser der spieler, aufgebaut aus state.hs des servers; vor jedem haus ein kleiner parkplatz
 const HAEUSER = erzeugeHaeuser({ scene, world, RAPIER, mat, textSprite });
@@ -857,7 +880,7 @@ const hatAutoSchluessel = hash => INV.hatSchluessel("autoschluessel", hash);
 const hatHausSchluessel = lot => INV.hatSchluessel("hausschluessel", HAEUSER.haus(lot)?.hash || "");
 const hausCode = lot => INV.slots.find(g => g && g.id === "hausschluessel" && g.d.lot === lot)?.d.code;
 // darf man in das fahrzeug von o ("ich" oder die id eines anderen)? sonst abgeschlossen
-const autoOffen = o => fightAktiv() || (o === "ich" ? hatAutoSchluessel(autoHash) : hatAutoSchluessel(andere.get(String(o))?.fh));
+const autoOffen = o => fightAktiv() || !!dauerId(o) || (o === "ich" ? hatAutoSchluessel(autoHash) : hatAutoSchluessel(andere.get(String(o))?.fh));
 
 let kisteWarte = null;
 function kisteAnfrage(msg) {
@@ -916,7 +939,8 @@ function interagiere() {
   const z = HAEUSER.naechstesZiel(fussRb.translation());
   if (!z) return;
   if (z.art === "tuer") {
-    if (z.block.ziel === 0 && !z.block.innen && !hatHausSchluessel(z.lot)) return meldung("Abgeschlossen – dir fehlt der Hausschlüssel");
+    if (z.block.ziel === 0 && !z.block.innen && !hatHausSchluessel(z.lot)) return TON.effekt("gesperrt"), meldung("Abgeschlossen – dir fehlt der Hausschlüssel");
+    TON.effekt("tuer");
     HAEUSER.schalte(z.block);
   } else if (z.art === "leiter") {
     // aufsteigen: an die leiter heranrücken (vorderseite), dann geht es mit w / s weiter
@@ -926,8 +950,10 @@ function interagiere() {
     fussKlettert = true;
     fussSprungSperre = 0;
   } else if (z.art === "klappe") {
+    TON.effekt("tuer", { staerke: 0.7 });
     HAEUSER.schalte(z.block);
   } else {
+    TON.effekt("truhe");
     oeffneKiste(z.lot, z.art);
   }
 }
@@ -1491,8 +1517,8 @@ $("#btnLeeren").onclick = () => {
 
 const inspector = $("#inspector");
 const inspInhalt = $("#inspInhalt");
-const BESCHRIFTBAR = ["nox", "nebel", "duese", "rakete", "servo", "mikro", "bruch", "fallschirm", "kamera", "steuerflaeche", "scheinwerfer", "propeller", "explosive",
-  "unterboden", "strahler", "blinker", "blaulicht", "laser", "konfetti", "rauchwerfer", "fackel", "stoersender", "schild", "feuerloescher"];
+const BESCHRIFTBAR = ["autopilot", "nox", "nebel", "duese", "rakete", "servo", "mikro", "bruch", "fallschirm", "kamera", "steuerflaeche", "scheinwerfer", "propeller", "explosive",
+  "unterboden", "strahler", "blinker", "blaulicht", "laser", "konfetti", "rauchwerfer", "fackel", "stoersender", "fernsteuerung", "schild", "feuerloescher"];
 let inspAuswahl = [];
 let tastenWarten = null;
 const markierungen = new THREE.Group();
@@ -1696,6 +1722,9 @@ function zeigeInspector() {
     case "auspuff":
       farbe("Abgasfarbe", "farbe");
       break;
+    case "fernsteuerung":
+      taste("Fernsteuerung an/aus", "taste");
+      break;
     case "nebel":
       farbe("Nebelfarbe", "farbe");
       taste("An/Aus", "taste");
@@ -1812,6 +1841,50 @@ function zeigeInspector() {
       regler("Alarm ab", "alarm", 0, 12, 0.5, " g");
       farbe("Anzeigefarbe", "farbe");
       break;
+    case "sensormodul":
+      regler("Messweite", "messweite", 25, 1000, 25, " m");
+      regler("Alarm unter", "alarm", 0, 100, 1, " m");
+      farbe("Anzeigefarbe", "farbe");
+      break;
+    case "autopilot": {
+      auswahl("Steuerflächen", "fm", [["auto", "alle benutzen"], ["wahl", "nur ausgewählte"], ["keine", "keine"]]);
+      if (p.k.fm === "wahl") {
+        const arten = new Map();
+        for (const q of plan.parts) {
+          if (q.t !== "steuerflaeche") continue;
+          const s = flaechenSchluessel(q);
+          const alt = arten.get(s) || { n: 0, namen: new Set(), kanal: q.k.kanal };
+          alt.n++;
+          if (q.k.name) alt.namen.add(q.k.name);
+          arten.set(s, alt);
+        }
+        for (const [s, a] of arten) {
+          const haken = document.createElement("input");
+          haken.type = "checkbox";
+          haken.checked = (p.k.fl || []).includes(s);
+          haken.onchange = () => aendern(() => { for (const q of ziele) q.k.fl = haken.checked ? [...new Set([...(q.k.fl || []), s])] : (q.k.fl || []).filter(x => x !== s); });
+          const kanal = tr({ nick: "Nicken", roll: "Rollen", gier: "Gieren" }[a.kanal] || "Ruder");
+          feld(`${[...a.namen].join(", ") || kanal} (${s.split(",").map(tastenText).join(" / ")}) ×${a.n}`, haken);
+        }
+        if (!arten.size) feld("Noch keine Steuerfläche gebaut", document.createElement("span"));
+      }
+      for (const [k, t] of [["np", "Nase hoch"], ["nm", "Nase runter"], ["rp", "Rollen rechts"], ["rm", "Rollen links"], ["gp", "Gieren rechts"], ["gm", "Gieren links"]]) {
+        taste(`${tr("Eigene Taste")}: ${tr(t)}`, k);
+        if (p.k[k]) {
+          const weg = document.createElement("button");
+          weg.type = "button";
+          weg.className = "taste";
+          weg.textContent = tr("Taste entfernen");
+          weg.onclick = () => aendern(() => { for (const q of ziele) delete q.k[k]; });
+          inspInhalt.append(weg);
+        }
+      }
+      auswahl("Gas und Lenkung der Räder", "fw", [[true, "ja"], [false, "nein"]]);
+      regler("Wendigkeit", "regler", 0.2, 3, 0.1, "×");
+      regler("Max. Neigung", "neig", 5, 60, 1, "°");
+      regler("Max. Querlage", "quer", 5, 70, 1, "°");
+      break;
+    }
     case "unterboden":
     case "strahler":
     case "blinker":
@@ -1935,6 +2008,10 @@ function zeigeInspector() {
     turbo: "Engines Plus: Der Turbolader braucht Drehzahl und kommt mit kurzer Verzögerung, bringt dann viel Leistung. Er wirkt nur mit einem Motor-Baustein; jeder weitere zählt halb.",
     lader: "Engines Plus: Der Kompressor drückt sofort, ohne Verzögerung, etwas schwächer als ein Turbo bei gleichem Druck. Er wirkt nur mit einem Motor-Baustein; jeder weitere zählt halb.",
     nox: "Engines Plus: Taste halten und beim Gasgeben gibt es zusätzliche PS, bis die Flasche leer ist (ein Neustart füllt sie). Braucht einen Motor-Baustein.",
+    dock: "Andockstelle: zwei Docks rasten Fläche an Fläche ein. Am Fahrzeug eines anbauen, dann im Autopilot-Panel innerhalb von 200 m auf Andocken drücken.",
+    sensormodul: "Sensorik: alle fünf Sensoren in einem Block (Lidar, Ortungsradar, Gyro, Höhenmesser, G-Kraft), mit demselben Display. Dafür deutlich schwerer. Der Lidar misst in Richtung der Oberseite.",
+    autopilot: "Navigation: Kurs, Tempo und Höhe halten, ausrichten und anhalten sind gratis. Zielflug, Routen und Programme kommen mit dem Pack Navigation. Das Panel erscheint beim Fahren.",
+    reaktionsrad: "Navigation: dreht das Fahrzeug auch ohne Luft. Q und E gieren, Pfeiltasten nicken und rollen. In der Luft und im All stabilisiert es von selbst. Mehr Masse braucht mehr Räder.",
     geschuetz: "Rohr eines Geschützes. Es feuert von seinem Verschluss weg (Verschluss an die Rückseite bauen). Kaliber 25–155 mm. Ist das Rohr zerstört, fliegen Geschosse langsamer und streuen mehr.",
     verschluss: "Schiesst durch das Rohr, das an ihm sitzt. Ist das Geschoss dicker als das Kaliber, geht es im Rohr los; ist es dünner, fliegt es langsamer und ungenauer. Bei einem Treffer ist er kaputt, dann geht kein Schuss mehr. Die Geschossart (HE, AP, HEAT) stellst du ein, eine zweite Taste schaltet sie im Spiel um.",
     schnellfeuer: "Schnellfeuerkanone: Rohr und Verschluss in einem, feuert entlang ihrer Oberseite rund neun Schuss pro Sekunde, solange du die Taste hältst. Kaliber 25–40 mm, die Geschosse schlagen kaum durch und machen wenig Schaden, treffen aber oft. Sie braucht ein Munitionslager mit gleichem Kaliber am selben festen Fahrzeugteil (jede Geschossart).",
@@ -1956,6 +2033,7 @@ function zeigeInspector() {
     konfetti: "Spuren: die Taste schiesst drei Sekunden lang buntes Konfetti, danach lädt die Kanone acht Sekunden nach.",
     rauchwerfer: "Gadget: wirft sechs Sekunden lang dichten Rauch als Sichtschutz, danach acht Sekunden Ladezeit.",
     fackel: "Gadget: brennt zwölf Sekunden hell und leuchtet die Umgebung aus, danach acht Sekunden Ladezeit.",
+    fernsteuerung: "Remote Controls: mit der Taste übernimmst du dein Fahrzeug aus der Ferne, egal wo deine Figur steht. Die Kamera folgt dem Fahrzeug, deine Figur bleibt stehen. Nicht im Fight-Modus, und das Teil muss heil am Fahrzeug sein.",
     stoersender: "Gadget: solange er an ist, siehst du auf dem Ortungsradar anderer Spieler nicht mehr als Punkt.",
     schild: "Gadget: eine Energiekuppel (Schutzradius einstellbar) fängt Treffer im Fight-Modus ab, kostet dabei Energie und bricht bei leerer Batterie zusammen. Läuft 45 s, lädt in 30 s; einschalten geht ab 30 % Ladung.",
     feuerloescher: "Gadget: löscht drei Sekunden lang alle Brände an deinem Fahrzeug, danach acht Sekunden Ladezeit.",
@@ -2212,11 +2290,11 @@ canvas.addEventListener("pointermove", e => {
       bauKamera.pitch = THREE.MathUtils.clamp(bauKamera.pitch + dy * 0.005, 0.05, 1.45);
     }
   } else {
-    if (ansicht === 2) {
+    if (ansicht === 2 && !fern) {
       if (ichSitz) egoBlick.yaw -= dx * 0.005;
       else fuss.yaw -= dx * 0.005;
       egoBlick.pitch = THREE.MathUtils.clamp(egoBlick.pitch - dy * 0.004, -1.35, 1.35);
-    } else if (istFahrer()) {
+    } else if (lenkt()) {
       fahrKamera.yawOffset -= dx * 0.006;
       fahrKamera.pitch = THREE.MathUtils.clamp(fahrKamera.pitch + dy * 0.004, -0.1, 1.2);
       fahrKamera.zuletztGezogen = performance.now();
@@ -2264,7 +2342,7 @@ canvas.addEventListener("wheel", e => {
 
 function zoom(f) {
   if (modus === "bau") bauKamera.dist = THREE.MathUtils.clamp(bauKamera.dist * f, 2.5, 160);
-  else if (istFahrer()) fahrKamera.dist = THREE.MathUtils.clamp(fahrKamera.dist * f, 3, 30);
+  else if (lenkt()) fahrKamera.dist = THREE.MathUtils.clamp(fahrKamera.dist * f, 3, 30);
   else fuss.dist = THREE.MathUtils.clamp(fuss.dist * f, 2, 20);
 }
 
@@ -2413,7 +2491,10 @@ function bauKlick(w) {
   const t = trefferBau();
   if (!t) return;
   if (w === "entfernen") {
-    if (t.teil !== undefined) entferneTeil(t.teil);
+    if (t.teil !== undefined) {
+      entferneTeil(t.teil);
+      TON.effekt("weg");
+    }
     return;
   }
   if (w === "einstellen") {
@@ -2442,8 +2523,9 @@ function bauKlick(w) {
   plan.parts.push(p);
   if (!verbunden(p)) meldung("Nicht verbunden: das Teil liegt lose herum");
   planGeaendert();
+  TON.effekt("setzen");
   if (["nebel", "duese", "rakete", "servo", "mikro", "bruch", "fallschirm", "kamera", "steuerflaeche", "scheinwerfer", "propeller", "tank", "explosive",
-    "unterboden", "strahler", "blinker", "blaulicht", "laser", "konfetti", "rauchwerfer", "fackel", "stoersender", "schild", "feuerloescher"].includes(p.t)) {
+    "unterboden", "strahler", "blinker", "blaulicht", "laser", "konfetti", "rauchwerfer", "fackel", "stoersender", "fernsteuerung", "schild", "feuerloescher"].includes(p.t)) {
     oeffneInspector(plan.parts.length - 1);
   }
 }
@@ -2453,11 +2535,43 @@ let ichSitz = null;
 let ichSitzObj = null;
 let fussRb = null, fussCol = null;
 const fuss = { yaw: 0, pitch: 0.3, dist: 5 };
-const FUSS_H = 0.5;
+const FUSS_H = 0.44, FUSS_R = 0.16;
+let schwebteSchon = false;
 const idVon = o => (o === "ich" ? meineId || "ich" : o);
 const istFahrer = () => !!(ichSitz && ichSitz.o === "ich" && meinFahrzeug);
+let fern = false;
+function empfaenger() {
+  const v = meinFahrzeug;
+  if (!v) return null;
+  return v.plan.parts.find((p, i) => p.t === "fernsteuerung" && !v.zerstoert.has(i) && (!v.angetrieben.size || v.angetrieben.has(v.ana.bodyOf[i]))) || null;
+}
+const lenkt = () => istFahrer() || fern;
+function pflegeFernsteuerung() {
+  const da = modus === "fahr" && !istFahrer() && !meinFahrzeug?.tot ? empfaenger() : null;
+  const taste = empfaenger()?.k?.taste;
+  const gedrueckteTaste = !!taste && angetippt.has(taste) && !tippt();
+  if (fern && (!da || fightAktiv() || gedrueckteTaste)) {
+    fern = false;
+    meldung("Fernsteuerung aus");
+  } else if (!fern && da && gedrueckteTaste) {
+    if (fightAktiv()) return meldung("Im Fight-Modus gibt es keine Fernsteuerung");
+    fern = true;
+    fahrKamera.vorher = null;
+    fahrKamera.pos.set(0, 0, 0);
+    fahrKamera.blick.set(0, 0, 0);
+    meldung("Fernsteuerung an");
+  }
+}
+
+const dauerId = o => (String(o).startsWith("st-") ? String(o).slice(3) : null);
+const dauerBau = o => (dauerId(o) ? NAVI.stationen.gebaut(dauerId(o)) : null);
+const sitzSicht = () => {
+  const g = !fern && ichSitz && dauerBau(ichSitz.o);
+  return g ? { plan: g.plan, grafik: g.bild } : { plan, grafik: meineGrafik };
+};
 
 function besitzerGrafik(o) {
+  if (dauerId(o)) return dauerBau(o)?.bild || null;
   if (o === "ich" || (meineId && o === meineId)) return meineGrafik;
   const r = andere.get(String(o));
   return r && r.m === "fahr" ? r.grafik : null;
@@ -2492,6 +2606,7 @@ function naechsterSitz() {
   };
   pruefe("ich", meineGrafik);
   for (const r of andere.values()) if (r.m === "fahr") pruefe(r.id, r.grafik);
+  for (const [id, g] of NAVI.stationen.alle()) pruefe("st-" + id, g.bild);
   return best;
 }
 
@@ -2527,6 +2642,7 @@ function entferneFuss() {
   PH.ignoriere.delete(fussCol.handle);
   world.removeRigidBody(fussRb);
   fussRb = fussCol = null;
+  deck.loese();
   PH.avatarZiel.handle = null;
 }
 
@@ -2540,7 +2656,7 @@ function erzeugeFuss(pos, vel) {
   );
   // reibung 0 mit "min": rapier mittelt sonst die reibung beider körper (wand 0.9 -> 0.45) und die figur bleibt an wänden hängen
   // statt entlangzurutschen. restitution 0: kein abprallen von wänden
-  fussCol = world.createCollider(RAPIER.ColliderDesc.capsule(0.25, 0.25).setFriction(0).setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min).setRestitution(0).setMass(70), fussRb);
+  fussCol = world.createCollider(RAPIER.ColliderDesc.capsule(FUSS_H - FUSS_R, FUSS_R).setFriction(0).setFrictionCombineRule(RAPIER.CoefficientCombineRule.Min).setRestitution(0).setMass(70), fussRb);
   PH.ignoriere.add(fussCol.handle);
   PH.avatarZiel.handle = fussCol.handle;
   PH.avatarZiel.bei = s => { if (meinFahrzeug && s.von !== meinFahrzeug) PH.avatarGetroffen(meinFahrzeug); };
@@ -2557,6 +2673,7 @@ function setzeIchSitz(ref) {
 }
 
 function steigeAus() {
+  if (ichSitz && dauerId(ichSitz.o)) aktiveKamera = null;
   const s = ichSitz && sitzObjekt(ichSitz);
   const pos = meineFigur.getWorldPosition(new THREE.Vector3());
   const vel = { x: 0, y: 0, z: 0 };
@@ -2594,6 +2711,7 @@ function klickSitz() {
   };
   pruefe("ich", meineGrafik);
   for (const r of andere.values()) if (r.m === "fahr") pruefe(r.id, r.grafik);
+  for (const [id, g] of NAVI.stationen.alle()) pruefe("st-" + id, g.bild);
   if (!best) return;
   if (!best.g.sitze.some(s => s.index === best.teil)) {
     if (ichSitz) return;
@@ -2611,11 +2729,15 @@ function klickSitz() {
   if (sitzBelegt(best.o, best.teil)) return meldung("Der Sitz ist besetzt");
   if (!autoOffen(best.o)) return meldung("Abgeschlossen – du brauchst den Autoschlüssel");
   setzeIchSitz({ o: best.o, i: best.teil });
-  meldung(best.o === "ich" ? "Eingestiegen" : "Du fährst mit");
+  begruesse({ o: best.o, i: best.teil });
 }
 
 function ausEinsteigen() {
   if (modus !== "fahr") return;
+  if (fern) {
+    fern = false;
+    return meldung("Fernsteuerung aus");
+  }
   if (ichSitz) {
     steigeAus();
     return meldung("Ausgestiegen – X zum Einsteigen");
@@ -2624,13 +2746,18 @@ function ausEinsteigen() {
   if (!s) return meldung("Kein freier Sitz in der Nähe");
   if (!autoOffen(s.o)) return meldung("Abgeschlossen – du brauchst den Autoschlüssel");
   setzeIchSitz(s);
-  meldung(s.o === "ich" ? "Eingestiegen" : "Du fährst mit");
+  begruesse(s);
+}
+
+function begruesse({ o, i }) {
+  if (dauerId(o)) return meldung(NAVI.sitzHinweis(dauerId(o), i), 9000);
+  meldung(o === "ich" ? "Eingestiegen" : "Du fährst mit");
 }
 
 function pflegeSitz() {
   if (!ichSitz) return;
   const s = sitzObjekt(ichSitz);
-  if (!s) return steigeAus();
+  if (!s) return NAVI.stationen.laedt(dauerId(ichSitz.o)) ? undefined : steigeAus();
   if (s.obj !== ichSitzObj) {
     ichSitzObj = s.obj;
     figurAnSitz(meineFigur, s.obj);
@@ -2638,6 +2765,10 @@ function pflegeSitz() {
 }
 
 let fussKlettert = false, fussSprungSperre = 0;
+function deckBoeden() {
+  const autos = [meinFahrzeug, ...[...andere.values()].map(r => r.kin)];
+  return [...autos.flatMap(a => (a ? a.bodies.map(b => b.rb) : [])), ...(NAVI?.stationen.boeden() || [])];
+}
 function leiterNah(t) {
   const gs = [meineGrafik];
   for (const r of andere.values()) if (r.m === "fahr") gs.push(r.grafik);
@@ -2661,10 +2792,44 @@ function hausLeiterNah(t) {
   return null;
 }
 
-function steuereFuss() {
+function schlupf(t, mx, mz) {
+  const lang = Math.hypot(mx, mz);
+  if (lang < 0.3) return null;
+  const vx = mx / lang, vz = mz / lang;
+  const frei = (hoch, quer) => !world.castRay(new RAPIER.Ray({ x: t.x - vz * quer, y: t.y + hoch, z: t.z + vx * quer }, { x: vx, y: 0, z: vz }), 0.55, true, undefined, undefined, fussCol);
+  const rand = FUSS_H - 0.02, breit = FUSS_R + 0.01;
+  const oben = frei(rand, 0), unten = frei(-rand, 0), rechts = frei(0, breit), links = frei(0, -breit);
+  const mitte = frei(0, 0);
+  return {
+    y: mitte && oben !== unten ? (oben ? 1 : -1) : 0,
+    x: mitte && rechts !== links ? -vz * (rechts ? 1 : -1) : 0,
+    z: mitte && rechts !== links ? vx * (rechts ? 1 : -1) : 0
+  };
+}
+
+function schwebe(k, tipp, vor, mx, mz, tempo, dt) {
+  const blick = ansicht === 2 ? egoBlick.pitch : 0.3 - fuss.pitch;
+  const neigung = Math.sign(blick) * Math.max(0, Math.abs(blick) - 0.22);
+  const tasten = tipp ? 0 : (k.has("space") ? 1 : 0) - (k.has("shift") ? 1 : 0);
+  const steig = Math.max(-1, Math.min(1, tasten + vor * Math.sin(neigung)));
+  const will = Math.hypot(mx, mz, steig) > 0.05;
+  const bezug = deck.tempo || (NAVI.station(fussRb.translation()) ? { x: 0, y: 0, z: 0 } : null);
+  if (!bezug && !will) return;
+  const v = fussRb.linvel(), basis = bezug || { x: 0, y: 0, z: 0 };
+  const hilfe = schlupf(fussRb.translation(), mx, mz) || { x: 0, y: 0, z: 0 };
+  const zug = Math.min(1, dt * 7);
+  const misch = (ist, soll) => ist + (soll - ist) * zug;
+  fussRb.setLinvel({
+    x: misch(v.x, basis.x + mx * tempo * 0.8 + hilfe.x * 1.4),
+    y: misch(v.y, basis.y + steig * 2.8 + hilfe.y * 1.4),
+    z: misch(v.z, basis.z + mz * tempo * 0.8 + hilfe.z * 1.4)
+  }, true);
+}
+
+function steuereFuss(dt) {
   if (!fussRb) return;
   const k = new Set([...gedrueckt, ...touchGedrueckt]);
-  const tipp = tippt();
+  const tipp = tippt() || fern;
   const vor = tipp ? 0 : ((k.has("w") || k.has("arrowup")) ? 1 : 0) - ((k.has("s") || k.has("arrowdown")) ? 1 : 0) - joyY;
   const seite = tipp ? 0 : ((k.has("d") || k.has("arrowright")) ? 1 : 0) - ((k.has("a") || k.has("arrowleft")) ? 1 : 0) + joyX;
   const len = Math.hypot(vor, seite);
@@ -2674,10 +2839,23 @@ function steuereFuss() {
     mx = -Math.sin(fuss.yaw) * nf + Math.cos(fuss.yaw) * ns;
     mz = -Math.cos(fuss.yaw) * nf - Math.sin(fuss.yaw) * ns;
   }
-  const tempo = (k.has("shift") && !touchModus ? 7 : 4.2) * Math.min(1, len);
   const v = fussRb.linvel();
   let vy = v.y;
-  if (angetippt.has("space") && !tipp && Math.abs(v.y) < 0.3) vy = 5.5;
+  const grund = deck.tempo || { x: 0, y: 0, z: 0 };
+  const hier = fussRb.translation();
+  const natur = PH.schwereAn(hier);
+  const zieht = deck.tempo && !NAVI.station(hier) ? Math.max(0.6, natur) : natur;
+  if (zieht < 0.05) {
+    fussKlettert = false;
+    fussRb.setGravityScale(0, true);
+    if (!schwebteSchon && NAVI.station(hier)) {
+      schwebteSchon = true;
+      meldung("Schwerelos: Leertaste hoch, Umschalt runter, oder in Blickrichtung laufen", 6000);
+    }
+    return schwebe(k, tipp, vor, mx, mz, 4.2 * Math.min(1, len), dt);
+  }
+  const tempo = (k.has("shift") && !touchModus ? 7 : 4.2) * Math.min(1, len);
+  if (angetippt.has("space") && !tipp && Math.abs(v.y - grund.y) < 0.3) vy = grund.y + 5.5;
   const t0 = fussRb.translation();
   const nahLeiter = !tipp && leiterNah(t0);
   const hoch = (k.has("w") || k.has("arrowup")) ? 1 : 0;
@@ -2707,23 +2885,25 @@ function steuereFuss() {
     fussRb.setLinvel({ x: 0, y: (hoch - runter) * 2.6, z: 0 }, true);
     return;
   }
-  fussRb.setGravityScale(PH.gravFaktor(t0.y), true);
-  fussRb.setLinvel({ x: mx * tempo, y: vy, z: mz * tempo }, true);
+  fussRb.setGravityScale(zieht, true);
+  fussRb.setLinvel({ x: grund.x + mx * tempo, y: vy, z: grund.z + mz * tempo }, true);
 }
 
 function aktualisiereFuss(dt) {
   if (!fussRb) return;
   const t = fussRb.translation(), v = fussRb.linvel();
   meineFigur.position.set(t.x, t.y - FUSS_H, t.z);
-  const sp = Math.hypot(v.x, v.z);
+  const unter = deck.tempo || { x: 0, z: 0 };
+  const sp = Math.hypot(v.x - unter.x, v.z - unter.z);
   if (sp > 0.4) {
-    let d = Math.atan2(-v.x, -v.z) - meineFigur.rotation.y;
+    let d = Math.atan2(unter.x - v.x, unter.z - v.z) - meineFigur.rotation.y;
     d = Math.atan2(Math.sin(d), Math.cos(d));
     meineFigur.rotation.y += d * Math.min(1, dt * 12);
   }
   gehAnim(meineFigur, sp);
-  if (t.y < -30) {
+  if (t.y < basisHoehe() - (lage.welt === "erde" ? 30 : 30000)) {
     entferneFuss();
+    setzeLage("erde");
     erzeugeFuss(figurStand(meinLot), { x: 0, y: 0, z: 0 });
   }
 }
@@ -2737,8 +2917,9 @@ function setzeFov(f) {
 
 let camTextAlt = "";
 function kameraVonTeil() {
-  const p = aktiveKamera !== null ? plan.parts[aktiveKamera] : null;
-  const e = p && p.t === "kamera" && meineGrafik ? meineGrafik.emit.get(aktiveKamera) : null;
+  const sicht = sitzSicht();
+  const p = aktiveKamera !== null ? sicht.plan.parts[aktiveKamera] : null;
+  const e = p && p.t === "kamera" && sicht.grafik ? sicht.grafik.emit.get(aktiveKamera) : null;
   let text = "";
   if (e) {
     e.obj.updateWorldMatrix(true, false);
@@ -2749,7 +2930,7 @@ function kameraVonTeil() {
     camera.lookAt(pos.clone().add(dir));
     camera.up.set(0, 1, 0);
     setzeFov(p.k.fov ?? 70);
-    const nr = plan.parts.slice(0, aktiveKamera).filter(q => q.t === "kamera").length + 1;
+    const nr = sicht.plan.parts.slice(0, aktiveKamera).filter(q => q.t === "kamera").length + 1;
     text = `${tr("KAMERA")} ${nr} · ${tastenText(p.k.taste)} = ${tr("zurück")}`;
   } else {
     aktiveKamera = null;
@@ -2833,6 +3014,7 @@ function schalteVerbrauch() {
 function pflegeTrennungen(veh, grafik) {
   if (!veh || !grafik) return;
   grafik.sprengOrt = veh.sprengPos;
+  if (veh.neuGetrennt.length && grafik.groups[0]) TON.effekt("bruch", { abstand: camera.position.distanceTo(grafik.groups[0].position) });
   while (veh.neuGetrennt.length) {
     const g = trenneGrafik(grafik, veh.neuGetrennt.shift());
     grafik.groups.push(g);
@@ -2953,6 +3135,7 @@ function wechsleModus() {
   document.body.classList.toggle("fahr", modus === "fahr");
   $("#baupanel").hidden = modus !== "bau";
   $("#fahrpanel").hidden = modus !== "fahr";
+  if (modus === "fahr") zeigeSteuerung();
   $("#tacho").hidden = modus !== "fahr";
   $("#btnNeu").hidden = modus !== "fahr";
   $("#btnAus").hidden = modus !== "fahr";
@@ -3001,9 +3184,9 @@ function zeigeSpielModus() {
 }
 
 function zeigeTonSchalter() {
-  $("#btnTon").textContent = TON.tonAn() ? tr("Ton") : tr("Stumm");
+  $("#btnTon").textContent = tr(TON.stufe() === 1 ? "Ton" : TON.stufe() ? "Leise" : "Stumm");
 }
-$("#btnTon").onclick = () => { TON.starte(); TON.setzeTon(!TON.tonAn()); zeigeTonSchalter(); $("#btnTon").blur(); };
+$("#btnTon").onclick = () => { TON.starte(); TON.schalte(); zeigeTonSchalter(); $("#btnTon").blur(); };
 zeigeTonSchalter();
 
 const bahnMax = 130;
@@ -3372,6 +3555,7 @@ function baueTastenListe() {
   plan.parts.forEach((p, i) => {
     switch (p.t) {
       case "nox": add(p.k.taste, "NOx", p.k.name); break;
+      case "fernsteuerung": add(p.k.taste, "Fernsteuerung", p.k.name); break;
       case "nebel": add(p.k.taste, "Nebel", p.k.name); break;
       case "duese": add(p.k.taste, "Triebwerk", p.k.name); break;
       case "rakete": add(p.k.taste, "Rakete", p.k.name); raketen.push(i); break;
@@ -3496,7 +3680,7 @@ function fremdeEingaben() {
 }
 
 function gesamtEingabe() {
-  const eigene = istFahrer() ? mitSitzRechten(eingabe()) : null;
+  const eigene = fern ? eingabe() : istFahrer() ? mitSitzRechten(eingabe()) : null;
   const fremde = meinFahrzeug?.serverModus ? [] : fremdeEingaben();
   return mischeEingaben(eigene ? [eigene, ...fremde] : fremde);
 }
@@ -3521,6 +3705,12 @@ function eingabe() {
 const fxAkku = new Map();
 const tmpV = new THREE.Vector3(), tmpD = new THREE.Vector3(), tmpVel = new THREE.Vector3();
 const tmpFarbe = new THREE.Color();
+
+function grosserKnall(ort, teil) {
+  const weit = PH.sprengReichweite(teil);
+  knall(ort, weit * 0.6);
+  wolken.druckfront(new THREE.Vector3(...ort), 80, weit);
+}
 
 function knall(pos, r, ton = true) {
   const mitte = new THREE.Vector3(pos[0], pos[1], pos[2]);
@@ -3804,8 +3994,10 @@ function auspuffFeuer(wo, richtung, art, tempo) {
   feuer.emit(wo, tmpVel, tmpFarbe.setHSL(farbton, 1, blau ? 0.42 : 0.4 + Math.random() * 0.12), gross, 0.05, (blau ? 0.09 : 0.18) + Math.random() * 0.14 * art.staerke, blau ? 0.85 : 0.68);
 }
 
-function emitEffekte(besitzer, planX, grafik, fx, dt) {
+function emitEffekte(besitzer, planX, grafik, fx, dt, fahrt = null) {
   if (!grafik) return;
+  KLANG.melde(besitzer, planX, grafik, fx, dt);
+  feuer.mit = fahrt;
   const brand = flammenAus(planX.parts, fx);
   for (const [i, staerke] of fx) {
     const p = planX.parts[i];
@@ -3907,6 +4099,7 @@ function emitEffekte(besitzer, planX, grafik, fx, dt) {
     }
     fxAkku.set(key, akku);
   }
+  feuer.mit = null;
 }
 
 const schirme = new Map();
@@ -3925,6 +4118,16 @@ function gluehen(staerke) {
 const gluehPool = [];
 const gluehFarbe = new THREE.Color();
 const BLITZ_ZEIT = 10;
+const gemeldet = new WeakMap();
+function meldeFronten(blitze) {
+  const jetzt = performance.now();
+  for (const b of blitze) {
+    let teile = gemeldet.get(b.grafik);
+    if (!teile) gemeldet.set(b.grafik, (teile = new Map()));
+    if (jetzt - (teile.get(b.teil) ?? -1e9) > 1500 && b.staerke > 0.7) wolken.druckfront(b.fest, b.kraft, b.r);
+    teile.set(b.teil, jetzt);
+  }
+}
 function aktualisiereLichter() {
   const kandidaten = [];
   const blitze = [];
@@ -3960,7 +4163,7 @@ function aktualisiereLichter() {
       const pos = e.obj.localToWorld(e.punkt.clone());
       if (blitz) {
         const o = grafik.sprengOrt?.get(i);
-        blitze.push({ fest: o ? new THREE.Vector3(o[0], o[1], o[2]) : pos, pos, farbe: planX.parts[i].k.farbe || "#ffffff", staerke, r: planX.parts[i].k.reichweite ?? 3, d: pos.distanceToSquared(camera.position) });
+        blitze.push({ fest: o ? new THREE.Vector3(o[0], o[1], o[2]) : pos, pos, farbe: planX.parts[i].k.farbe || "#ffffff", staerke, r: planX.parts[i].k.reichweite ?? 3, kraft: planX.parts[i].k.kraft ?? 25, grafik, teil: i, d: pos.distanceToSquared(camera.position) });
         continue;
       }
       const dir = new THREE.Vector3(0, 1, 0).transformDirection(e.obj.matrixWorld);
@@ -3972,6 +4175,7 @@ function aktualisiereLichter() {
   };
   if (meinFahrzeug) sammle(plan, meineGrafik, meinFahrzeug.fx);
   for (const r of andere.values()) if (r.m === "fahr" && r.plan && r.grafik) sammle(r.plan, r.grafik, r.fx);
+  for (const [, g] of NAVI.stationen.aktive()) sammle(g.plan, g.bild, g.veh.fx);
   kandidaten.sort((a, b) => a.d - b.d);
   for (let n = 0; n < Math.min(5, kandidaten.length); n++) {
     if (!lichtPool[n]) {
@@ -4008,6 +4212,8 @@ function aktualisiereLichter() {
     licht.color.set(b.farbe).lerp(gluehFarbe.set("#ff6a1a"), Math.min(1, kuehl * 1.6));
     licht.position.copy(b.pos);
   });
+
+  meldeFronten(blitze);
 
   for (let n = 0; n < Math.min(4, blitze.length * 2); n++) {
     if (!wellePool[n]) {
@@ -4211,6 +4417,7 @@ function chatProtokollNeu(item) {
   const punkt = document.createElement("i");
   const sprecher = String(item.playerId) === String(meineId) ? null : andere.get(String(item.playerId));
   punkt.style.background = sprecher ? sprecher.color : spielerFarbe;
+  if (sprecher) TON.effekt("nachricht");
   const name = document.createElement("b");
   name.textContent = item.name;
   li.append(punkt, name, document.createTextNode(": " + item.text));
@@ -4415,6 +4622,7 @@ async function verbinde() {
     empfange(m);
   });
   const weg = ev => {
+    begruesst();
     if (bewussterWechsel) {
       bewussterWechsel = false;
       wiederverbinden = 0;
@@ -4452,6 +4660,7 @@ function empfange(m) {
       }
       $("#lotNr").textContent = `P${meinLot + 1}`;
       aktualisiereSchilder();
+      setTimeout(begruesst, 900);
       break;
     }
     case "schluessel":   // der server gibt dem besitzer den code seines hauses: das ist sein hausschlüssel
@@ -4481,6 +4690,7 @@ function empfange(m) {
       setzePlanAnderer(String(m.id), m.dv, m.plan);
       break;
     case "state": {
+      begruesst();
       if (m.hs) {
         HAEUSER.setze(m.hs);
         // das eigene haus ist (noch) da oder nicht mehr: der bauort wechselt zwischen haus und großem parkplatz
@@ -4549,6 +4759,7 @@ function sendePose(sofort = false) {
   if (!sofort && jetzt - letztePose < takt) return;
   letztePose = jetzt;
   const msg = { type: "pose", m: modus, s: spawnZaehler, b: [], w: [], fx: [], g: [], sp: [] };
+  if (lage.welt !== "erde" || lage.ax || lage.ay || lage.az) msg.wo = [lage.welt, lage.ax, lage.az, lage.ay];
   if (modus === "fahr" && meinFahrzeug) {
     if (meinFahrzeug.serverModus) {
       msg.ph = 1;
@@ -4561,9 +4772,9 @@ function sendePose(sofort = false) {
         serverAbbild.verlauf.push({ t: msg.ts, x: t0.x, y: t0.y, z: t0.z });
         if (serverAbbild.verlauf.length > 90) serverAbbild.verlauf.shift();
       }
-      if (istFahrer()) {
-        const e = mitSitzRechten(eingabe());
-        msg.in = [r3(e.gas), r3(e.lenk), e.bremse ? 1 : 0, [...e.tasten].filter(t => typeof t === "string" && t.length <= 12).slice(0, 24), r3(e.achsen?.nick || 0), r3(e.achsen?.roll || 0), !!meinFahrzeug.motorAn, ichSitz.i];
+      if (lenkt()) {
+        const e = NAVI.ausgabe || (fern ? eingabe() : mitSitzRechten(eingabe()));
+        msg.in = [r3(e.gas), r3(e.lenk), e.bremse ? 1 : 0, [...e.tasten].filter(t => typeof t === "string" && t.length <= 12).slice(0, 24), r3(e.achsen?.nick || 0), r3(e.achsen?.roll || 0), !!meinFahrzeug.motorAn, fern ? meinFahrzeug.ana.sitz : ichSitz.i, r3(e.achsen?.gier || 0), e.rad === false ? 0 : e.rad ? [r3(e.rad.nick), r3(e.rad.gier), r3(e.rad.roll)] : null];
       }
     } else {
       for (const b of meinFahrzeug.bodies) {
@@ -4586,7 +4797,7 @@ function sendePose(sofort = false) {
   if (modus === "fahr") {
     if (fussRb) msg.f = [r3(meineFigur.position.x), r3(meineFigur.position.y), r3(meineFigur.position.z), r3(meineFigur.rotation.y)];
     if (ichSitz) msg.sit = [idVon(ichSitz.o), ichSitz.i];
-    if (ichSitz && ichSitz.o !== "ich") {
+    if (ichSitz && ichSitz.o !== "ich" && !fern) {
       const pl = besitzerGrafik(ichSitz.o)?.plan;
       if (pl && sitzRechte(pl, ichSitz.i)?.fremd) {
         const e = filtereEingabe(eingabe(), pl, ichSitz.i);
@@ -4675,6 +4886,7 @@ function aktualisiereAnderen(id, p) {
     r.neu = true;
   }
   r.npc = p.npc === 1;
+  r.wo = Array.isArray(p.wo) ? p.wo : null;
   r.sit = Array.isArray(p.sit) ? [String(p.sit[0]), Number(p.sit[1])] : null;
   r.ei = Array.isArray(p.ei) ? p.ei : null;
   if (r.m === "fahr" && Array.isArray(p.f) && p.f.length === 4) {
@@ -4825,7 +5037,7 @@ function serverZustand(p) {
       const typ = plan.parts[i].t;
       if (ort && ["explosive", "tank", "verschluss", "munition"].includes(typ)) {
         if (typ === "explosive") TON.explosion(plan.parts[i].k.reichweite ?? 3, camera.position.distanceTo(tmpV.set(ort[0], ort[1], ort[2])));
-        else knall(ort, PH.sprengReichweite(plan.parts[i]) * 0.6);
+        else grosserKnall(ort, plan.parts[i]);
       }
     }
   }
@@ -4842,10 +5054,23 @@ function serverAbgleichen() {
 }
 
 const qa = new THREE.Quaternion(), qb = new THREE.Quaternion();
+function rahmenVersatz(r) {
+  const [id, ax, az, ay = 0] = r.wo || ["erde", 0, 0, 0];
+  return id === lage.welt ? [ax - lage.ax, az - lage.az, ay - lage.ay] : [null, null, 0];
+}
+
 function bewegeAndere(jetzt, dt) {
   for (const r of andere.values()) {
     if (r.neu) baueAnderen(r);
     bewegeFigurAnderer(r, jetzt, dt);
+    if (r.figur) {
+      const [ex, ez, ey] = rahmenVersatz(r);
+      if (ex === null) r.figur.visible = false;
+      else {
+        r.figur.visible = true;
+        if (r.figur.parent === scene && r.fPuffer?.length) { r.figur.position.x += ex; r.figur.position.y += ey; r.figur.position.z += ez; }
+      }
+    }
     if (!r.grafik || r.m !== "fahr" || !r.puffer.length) continue;
     if (r.kin && r.spZiel) {
       r.spN = r.spN || 0;
@@ -4862,7 +5087,7 @@ function bewegeAndere(jetzt, dt) {
           const sprengend = ["explosive", "tank", "verschluss", "munition"].includes(typ);
           if (sprengend && ort) {
             if (typ === "explosive") TON.explosion(r.plan.parts[i].k.reichweite ?? 3, camera.position.distanceTo(tmpV.set(ort[0], ort[1], ort[2])));
-            else knall(ort, PH.sprengReichweite(r.plan.parts[i]) * 0.6);
+            else grosserKnall(ort, r.plan.parts[i]);
             if (r.fm && meinFahrzeug?.kampf) { meinFahrzeug.letzterTaeter = r.id; meinFahrzeug.taeterZeit = Date.now(); PH.explosionSchaden(meinFahrzeug, ort, PH.sprengReichweite(r.plan.parts[i])); }
             if (r.fm) for (const v of npcs?.fahrzeuge() || []) PH.explosionSchaden(v, ort, PH.sprengReichweite(r.plan.parts[i]));
           }
@@ -4890,7 +5115,9 @@ function bewegeAndere(jetzt, dt) {
     for (let i = 0; i < n; i++) {
       const a = von.b[i] || bis.b[i], b = bis.b[i];
       const g = r.grafik.groups[i];
-      g.position.set(a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k);
+      const [ex, ez, ey] = rahmenVersatz(r);
+      g.visible = ex !== null;
+      g.position.set(a[0] + (b[0] - a[0]) * k + (ex ?? 0), a[1] + (b[1] - a[1]) * k + ey - (ex === null ? 9000 : 0), a[2] + (b[2] - a[2]) * k + (ez ?? 0));
       qa.set(a[3], a[4], a[5], a[6]).normalize();
       qb.set(b[3], b[4], b[5], b[6]).normalize();
       g.quaternion.copy(qa.slerp(qb, k));
@@ -4987,18 +5214,104 @@ function zeichneSpuren(zustand) {
 }
 const tmpQ = new THREE.Quaternion();
 
-function rundlauf() {
-  const ref = meinFahrzeug ? PH.sitzKoerper(meinFahrzeug)?.rb : fussRb;
-  if (!ref) return;
-  const t = ref.translation();
-  const v = meer.wrapVerschiebung(t.x, t.z);
-  if (!v) return;
-  const [dx, dz] = v;
-  const schiebe = rb => { const p = rb.translation(); rb.setTranslation({ x: p.x + dx, y: p.y, z: p.z + dz }, true); };
-  if (meinFahrzeug) for (const b of meinFahrzeug.bodies) schiebe(b.rb);
-  if (fussRb) schiebe(fussRb);
-  for (const k of [fahrKamera.pos, fahrKamera.blick, camera.position]) { k.x += dx; k.z += dz; }
+function stosseFigur() {
+  if (!fussRb || modus !== "fahr" || ichSitz) return;
+  const t = fussRb.translation();
+  for (const w of PH.druckwellen) {
+    const dv = PH.wellenStoss(w, [t.x, t.y, t.z]);
+    if (dv) fussRb.applyImpulse({ x: dv[0] * 70, y: dv[1] * 70, z: dv[2] * 70 }, true);
+  }
+}
+
+function versetze([dx, dy, dz], mitnehmen = false) {
+  const ruecke = rb => { const t = rb.translation(); rb.setTranslation({ x: t.x + dx, y: t.y + dy, z: t.z + dz }, true); rb.setLinvel({ x: 0, y: 0, z: 0 }, true); };
+  if (meinFahrzeug) {
+    for (const b of meinFahrzeug.bodies) ruecke(b.rb);
+    for (const g of meinFahrzeug.gelenke) if (g.ring) ruecke(g.ring);
+  }
+  if (fussRb) ruecke(fussRb);
+  for (const k of [fahrKamera.pos, fahrKamera.blick, camera.position, fahrKamera.vorher]) if (k) { k.x += dx; k.y += dy; k.z += dz; }
+  deck.loese();
+  if (mitnehmen) asteroiden.verschiebe([dx, dy, dz]);
+  else asteroiden.leere();
   spurLetzte.clear();
+}
+
+function spawneBei(s) {
+  if (fightAktiv()) return meldung("In der Kampfrunde geht das nicht");
+  if (modus !== "fahr") wechsleModus();
+  if (modus !== "fahr" || !meinFahrzeug) return;
+  const sitz = PH.sitzKoerper(meinFahrzeug)?.rb;
+  if (!sitz) return;
+  const t = sitz.translation();
+  reise.an = false;
+  const ziel = rahmenFuer(s.welt || "erde", s.x, s.y, s.z);
+  rahmenVeh = meinFahrzeug;
+  planetBoden.leere();
+  versetze([ziel.x - t.x, ziel.y + 14 - t.y, ziel.z - t.z]);
+  NAVI.erwarte(s);
+}
+
+let rahmenVeh = null;
+function pflegeRahmen() {
+  if (meinFahrzeug !== rahmenVeh || modus !== "fahr") {
+    rahmenVeh = meinFahrzeug;
+    if (lage.welt !== "erde" || lage.ax || lage.ay || lage.az || reise.an) {
+      reise.an = false;
+      setzeLage("erde");
+      planetBoden.leere();
+      asteroiden.leere();
+      if (fussRb) { entferneFuss(); erzeugeFuss(figurStand(meinLot), { x: 0, y: 0, z: 0 }); }
+    }
+    return;
+  }
+  const leit = (meinFahrzeug && PH.sitzKoerper(meinFahrzeug)?.rb) || fussRb;
+  if (leit && lage.welt !== "erde") {
+    const t = leit.translation(), grund = bodenUnter(t);
+    if (welt()?.art === "fest" && t.y < grund - 40 && meinFahrzeug) {
+      const hub = grund + 4 - t.y;
+      for (const b of meinFahrzeug.bodies) { const o = b.rb.translation(); b.rb.setTranslation({ x: o.x, y: o.y + hub, z: o.z }, true); b.rb.setLinvel({ x: 0, y: 0, z: 0 }, true); }
+    }
+  }
+  const schub = leit && !reise.an && !meinFahrzeug?.serverModus && ankerNeu(leit.translation());
+  if (!schub) return;
+  const tempo = meinFahrzeug?.bodies.map(b => ({ ...b.rb.linvel() }));
+  const fussTempo = fussRb && { ...fussRb.linvel() };
+  versetze(schub, true);
+  NAVI.verschiebe(schub);
+  meinFahrzeug?.bodies.forEach((b, i) => b.rb.setLinvel(tempo[i], true));
+  if (fussTempo) fussRb.setLinvel(fussTempo, true);
+  planetBoden.takt([meinFahrzeug && PH.sitzKoerper(meinFahrzeug)?.rb, fussRb].filter(Boolean).map(rb => rb.translation()));
+}
+
+function rundlauf() {
+  const versetzt = (rb, v) => { const p = rb.translation(); rb.setTranslation({ x: p.x + v[0], y: p.y, z: p.z + v[1] }, true); };
+  const faellig = rb => { const t = rb.translation(); return t.y > 20000 ? null : meer.wrapVerschiebung(t.x, t.z); };
+  let mitkommen = null;
+  const veh = meinFahrzeug;
+  if (veh) {
+    const eigenerSitz = ichSitz?.o === "ich" ? veh.ana.bodyOf[ichSitz.i] : -1;
+    for (const gruppe of new Set(veh.gruppe)) {
+      const koerper = veh.bodies.filter(b => veh.gruppe[b.index] === gruppe);
+      const leit = koerper.find(b => b.index === eigenerSitz) || koerper.find(b => b.index === veh.ana.sitzBody) || koerper[0];
+      const v = leit && faellig(leit.rb);
+      if (!v) continue;
+      for (const b of koerper) versetzt(b.rb, v);
+      for (const g of veh.gelenke) if (g.ring && veh.gruppe[g.bodyA] === gruppe) versetzt(g.ring, v);
+      if (eigenerSitz >= 0 && veh.gruppe[eigenerSitz] === gruppe) {
+        mitkommen = v;
+        if (fussRb) versetzt(fussRb, v);
+      }
+      spurLetzte.clear();
+    }
+  }
+  if (!ichSitz && fussRb) {
+    const v = faellig(fussRb);
+    if (v) { versetzt(fussRb, v); mitkommen = v; }
+  }
+  if (!mitkommen) return;
+  const [dx, dz] = mitkommen;
+  for (const k of [fahrKamera.pos, fahrKamera.blick, camera.position, fahrKamera.vorher]) if (k) { k.x += dx; k.z += dz; }
   meldung("Weltrand: du tauchst auf der anderen Seite auf");
 }
 
@@ -5008,14 +5321,17 @@ function schleife(zeit) {
   letzteZeit = zeit;
 
   if (hausEditor?.aktiv()) {
+    KLANG.ruhe();
     hausEditor.frame(dt);
     return;
   }
   if (kartenEditor?.aktiv()) {
+    KLANG.ruhe();
     kartenEditor.frame(dt);
     return;
   }
   if (weltEditor?.aktiv()) {   // dev-kamera: der editor setzt die kamera, die welt wird normal gezeichnet
+    KLANG.ruhe();
     weltEditor.frame(dt);
     renderer.render(scene, camera);
     return;
@@ -5033,23 +5349,43 @@ function schleife(zeit) {
     : null;
   if (modus === "fahr") {
     pflegeSitz();
-    steuereFuss();
+    steuereFuss(dt);
   }
   if (meinFahrzeug?.serverModus) serverAbgleichen();
+  const platz = modus === "fahr" && !fern && ichSitz && dauerBau(ichSitz.o);
+  const amPult = platz ? { id: dauerId(ichSitz.o), tasten: filtereEingabe(eingabe(), platz.plan, ichSitz.i).tasten } : null;
   while (akku >= PH.PHYSIK_TAKT && schritte < 4) {
     if (meinFahrzeug?.serverModus) serverZug();
     if (meinFahrzeug) {
-      PH.schritt(world, meinFahrzeug, ein, PH.PHYSIK_TAKT);
+      PH.schritt(world, meinFahrzeug, NAVI.steuere(meinFahrzeug, ein, PH.PHYSIK_TAKT), PH.PHYSIK_TAKT);
       PH.heliumKraefte(meinFahrzeug, PH.PHYSIK_TAKT);
-      if (meer) PH.wasserKraefte(meinFahrzeug, WASSER_Y, PH.PHYSIK_TAKT);
+      const see = wasserHoehe();
+      if (meer) PH.wasserKraefte(meinFahrzeug, see ?? WASSER_Y, PH.PHYSIK_TAKT);
+      if (!meinFahrzeug.serverModus) NAVI.fuehre(meinFahrzeug, PH.PHYSIK_TAKT);
     }
     if (meer && fussRb && fussRb.translation().y < WASSER_Y - 0.3) fussRb.applyImpulse({ x: 0, y: 70 * 9.81 * 1.15 * PH.PHYSIK_TAKT, z: 0 }, true);
+    const fussSee = fussRb && wasserHoehe();
+    if (fussSee && fussRb.translation().y < fussSee - 0.3) fussRb.applyImpulse({ x: 0, y: 70 * 9.81 * 1.15 * PH.schwereAn(fussRb.translation()) * PH.PHYSIK_TAKT, z: 0 }, true);
+    if (fussRb && !fussKlettert) deck.pflege(world, fussRb, fussCol, deckBoeden(), FUSS_H, PH.PHYSIK_TAKT);
+    {
+      const wo = (meinFahrzeug && PH.sitzKoerper(meinFahrzeug)?.rb || fussRb)?.translation();
+      const fremdWelt = lage.welt !== "erde";
+      asteroiden.takt(PH.PHYSIK_TAKT, Date.now() / 1000, modus === "fahr" && !fightAktiv() && !reise.an ? wo : null, NAVI.stationen.hier(),
+        { versatz: [lage.ax, -basisHoehe(), lage.az], ab: fremdWelt ? AB_HOEHE_FREMD : AB_HOEHE });
+      planetBoden.takt([meinFahrzeug && PH.sitzKoerper(meinFahrzeug)?.rb, fussRb].filter(Boolean).map(rb => rb.translation()));
+    }
+    NAVI.stationen.schritt(PH.PHYSIK_TAKT, amPult);
     if (npcs?.aktiv) npcs.schritt(PH.PHYSIK_TAKT);
     PH.bewegeGeschosse(world, PH.PHYSIK_TAKT, modus === "fahr" ? [meinFahrzeug, ...(npcs?.fahrzeuge() || [])] : null);
+    stosseFigur();
+    PH.grenzeNachHoehe(world, [meinFahrzeug && PH.sitzKoerper(meinFahrzeug)?.rb, fussRb].filter(Boolean).map(rb => ueberGrund(rb.translation().y)), Math.max(0, ...[meinFahrzeug && PH.sitzKoerper(meinFahrzeug)?.rb, fussRb].filter(Boolean).map(rb => { const v = rb.linvel(); return Math.hypot(v.x, v.y, v.z); })));
     world.step();
+    if (meinFahrzeug) NAVI.nachSchritt(meinFahrzeug);
     akku -= PH.PHYSIK_TAKT;
     schritte++;
   }
+  brockenBild.folge(asteroiden.liste());
+  pflegeRahmen();
   if (meer) {
     meer.aktualisiere(camera, zeit);
     if (modus === "fahr" && !meinFahrzeug?.serverModus) rundlauf();
@@ -5065,16 +5401,17 @@ function schleife(zeit) {
       const ort = meinFahrzeug.sprengPos.get(i);
       if (!ort) continue;
       if (plan.parts[i]?.t === "explosive") TON.explosion(plan.parts[i].k.reichweite ?? 3, camera.position.distanceTo(tmpV.set(ort[0], ort[1], ort[2])));
-      else knall(ort, PH.sprengReichweite(plan.parts[i]) * 0.6);
+      else grosserKnall(ort, plan.parts[i]);
     }
     for (const i of meinFahrzeug.zerstoert) markiereZerstoert(meineGrafik, i);
   }
+  if (schritte) pflegeFernsteuerung();
   if (schritte && modus === "fahr") {
-    plan.parts.forEach((p, i) => {
+    sitzSicht().plan.parts.forEach((p, i) => {
       if (p.t === "kamera" && angetippt.has(p.k.taste)) aktiveKamera = aktiveKamera === i ? null : i;
     });
     // türen, klappen, truhen und briefkästen: taste e, auf touch der knopf unten rechts (hausKnopf)
-    if (angetippt.has("e")) interagiere();
+    if (angetippt.has("e") && !fern) interagiere();
   }
   HAEUSER.aktualisiere(dt);
   {
@@ -5090,7 +5427,7 @@ function schleife(zeit) {
   if (schritte) angetippt.clear();
   if (modus === "fahr") {
     aktualisiereFuss(dt);
-    const txt = tr(ichSitz ? "Aussteigen (X)" : "Einsteigen (X)");
+    const txt = tr(fern ? "Fernsteuerung beenden (X)" : ichSitz ? "Aussteigen (X)" : "Einsteigen (X)");
     const knopfText = $("#btnAus .txt");
     if (knopfText.textContent !== txt) knopfText.textContent = txt;
   }
@@ -5119,7 +5456,7 @@ function schleife(zeit) {
 
     const sb = PH.sitzKoerper(meinFahrzeug);
     const kmh = Math.abs(PH.tempo(meinFahrzeug)) * 3.6;
-    const hoehe = sb ? sb.rb.translation().y : 0;
+    const hoehe = sb ? ueberGrund(sb.rb.translation().y) : 0;
     const ts = PH.tankStand(meinFahrzeug, Math.max(0, meinFahrzeug.ana.sitzBody));
     const tankText = ts.aktiv ? ` · ${ts.kap <= 0 ? tr("Kein Tank verbunden") : ts.menge <= 0.01 ? tr("Tank leer") : `${tr("Tank")} ${Math.round((ts.menge / ts.kap) * 100)}%`}` : "";
     const tb = document.getElementById("tankBalken");
@@ -5129,13 +5466,14 @@ function schleife(zeit) {
       : "";
     const ps = plan.parts.some(p => p.t === "motor") ? ` · ${PH.motorPS(meinFahrzeug)} PS` : "";
     const masseText = ` · ${Math.round(PH.fahrzeugMasse(meinFahrzeug))} kg`;
-    $("#tacho").textContent = `${kmh.toFixed(0)} km/h · ${Math.round(hoehe)} m${masseText}${ps}${tankText}${muni}${PH.gravFaktor(hoehe) < 0.02 ? " · " + tr("schwerelos") : ""}${meinFahrzeug.motorAn ? "" : " · " + tr("Motor aus")}`;
+    const hoeheText = hoehe < 10000 ? `${Math.round(hoehe)} m` : hoehe < LICHTJAHR ? `${(hoehe / 1000).toFixed(1)} km` : `${Number((hoehe / LICHTJAHR).toPrecision(6))} ${tr("Lichtjahre")}`;
+    $("#tacho").textContent = `${kmh.toFixed(0)} km/h · ${hoeheText}${masseText}${ps}${tankText}${muni}${welt() ? " · " + tr(welt().name) + ` ${welt().temperatur} °C` : hoehe >= PH.WELTRAUM ? " · " + tr("Weltraum") : PH.gravFaktor(hoehe) < 0.02 ? " · " + tr("schwerelos") : ""}${meinFahrzeug.motorAn ? "" : " · " + tr("Motor aus")}`;
     if (sb && sb.rb.translation().y < -30) neuStarten();
 
     const sensorZeit = performance.now() / 1000;
     const sensorWerte = messeSensoren({ RAPIER, world, veh: meinFahrzeug, grafik: meineGrafik, koerper: sb?.rb, dt, andere, bodenHoehe });
     animiereSensoren(meineGrafik, sensorZeit, sensorWerte?.norm);
-    sensorHud.zeige(istFahrer() ? sensorWerte : null, sensorZeit);
+    sensorHud.zeige(lenkt() ? sensorWerte : null, sensorZeit);
 
     const balken = document.getElementById("treibstoffBalken");
     if (balken) {
@@ -5149,10 +5487,10 @@ function schleife(zeit) {
       balken.style.width = `${max ? (summe / max) * 100 : 0}%`;
     }
     if (!!ichSitz !== egoFahrer) { egoFahrer = !!ichSitz; egoBlick.yaw = 0; egoBlick.pitch = 0; }
-    if (istFahrer()) kameraFahr(dt);
+    if (lenkt()) kameraFahr(dt);
     else kameraFuss();
     kameraVonTeil();
-    meineFigur.visible = !(ansicht === 2 && aktiveKamera === null);
+    meineFigur.visible = fern || !(ansicht === 2 && aktiveKamera === null);
   } else {
     sensorHud.aus();
     begrenzeBauZiel();
@@ -5175,9 +5513,19 @@ function schleife(zeit) {
   aktualisiereVorschau(performance.now() / 1000);
   aufDemStand(dt);
   aktualisiereNamen(performance.now() / 1000);
+  const dauerhaft = NAVI.stationen.aktive();
+  for (const [, g] of dauerhaft) {
+    g.veh.bodies.forEach((b, i) => {
+      g.bild.groups[i]?.position.copy(b.rb.translation());
+      g.bild.groups[i]?.quaternion.copy(b.rb.rotation());
+    });
+    setzeKlappen(g.bild, g.plan, g.veh.fx);
+    setzeRotoren(g.bild, g.veh.fx, dt);
+  }
   scene.updateMatrixWorld();
 
-  if (meinFahrzeug && meineGrafik) emitEffekte("ich", plan, meineGrafik, meinFahrzeug.fx, dt);
+  for (const [id, g] of dauerhaft) emitEffekte("st:" + id, g.plan, g.bild, g.veh.fx, dt);
+  if (meinFahrzeug && meineGrafik) emitEffekte("ich", plan, meineGrafik, meinFahrzeug.fx, dt, PH.sitzKoerper(meinFahrzeug)?.rb.linvel());
   for (const r of andere.values()) {
     if (r.m === "fahr" && r.grafik && r.plan) emitEffekte(r.id, r.plan, r.grafik, r.fx, dt);
   }
@@ -5198,13 +5546,13 @@ function schleife(zeit) {
   const fokus = modus === "fahr" ? fahrKamera.blick : bauKamera.ziel;
   const fokusY = Number.isFinite(fokus.y) ? fokus.y : 0;
   sonne.target.position.set(fokus.x, fokusY, fokus.z);
-  sonne.position.set(fokus.x - 18, fokusY + 34, fokus.z + 14);
 
   aktualisiereBlasen();
   sendePose();
   aktualisiereLichter();
-  aktualisiereHimmel(zeit);
-  if (meer) meer.nachHimmel(camera, scene, sonne.position.clone().sub(sonne.target.position));
+  aktualisiereHimmel(dt);
+  NAVI.takt(dt, !MENUE.offen() && !hausEditor?.aktiv() && !fightAktiv());
+  if (meer) meer.nachHimmel(camera, scene, lichtRichtung.clone().setY(Math.max(0.06, lichtRichtung.y)), Math.max(0.035, tagAnteil));
   const kameraRuhig = camera.position.clone();
   if (kameraRuck > 0.002) {
     camera.position.x += zuf(kameraRuck * 2);
@@ -5215,12 +5563,70 @@ function schleife(zeit) {
     kameraRuck = 0;
   }
   aktualisiereZiel();
-  renderer.render(scene, camera);
+  klangTakt(ein, dt);
+  zeichne();
   camera.position.copy(kameraRuhig);
 }
 
+const NAHTSTELLE = 80, AB_HOEHE_GETEILT = 1200;
+function zeichne() {
+  const h = ueberGrund(camera.position.y);
+  if (h < AB_HOEHE_GETEILT) return renderer.render(scene, camera);
+  const { near, far } = camera;
+  const spanne = (von, bis) => {
+    camera.near = von;
+    camera.far = bis;
+    camera.updateProjectionMatrix();
+    renderer.render(scene, camera);
+  };
+  spanne(NAHTSTELLE, Math.max(far, Math.min(60000, h * 4)));
+  const hinten = scene.background;
+  scene.background = null;
+  renderer.autoClear = false;
+  renderer.shadowMap.autoUpdate = false;
+  renderer.clearDepth();
+  spanne(near, NAHTSTELLE);
+  renderer.shadowMap.autoUpdate = true;
+  renderer.autoClear = true;
+  scene.background = hinten;
+  camera.far = far;
+  camera.updateProjectionMatrix();
+}
+
+function klangTakt(ein, dt) {
+  if (!(dt > 0)) return;
+  const fahrt = modus === "fahr";
+  if (fahrt && meinFahrzeug) {
+    const befehl = NAVI.ausgabe || ein;
+    KLANG.eigen({ veh: meinFahrzeug, plan, gas: befehl?.gas || 0, bremse: !!befehl?.bremse, radstand: letzterRadZustand, ruhig: reise.an, sitzt: ichSitz?.o === "ich" }, dt);
+  }
+  if (fahrt && fussRb && !ichSitz) {
+    const see = wasserHoehe() || (meer && lage.welt === "erde" ? WASSER_Y : null);
+    KLANG.gehen({ rb: fussRb, grund: deck.tempo, klettert: fussKlettert, see }, dt);
+  }
+  let nr = 0;
+  for (const [v, g] of npcGrafiken) KLANG.melde("npc" + nr++, g.klangPlan ||= npcPlan(), g, v.fx, dt);
+
+  const rb = fahrt ? (ichSitz?.o === "ich" && meinFahrzeug ? PH.sitzKoerper(meinFahrzeug)?.rb : fussRb) : null;
+  const hoehe = Math.max(0, ueberGrund((rb ? rb.translation() : camera.position).y));
+  const w = welt();
+  let feuerNah = null, weite = Infinity;
+  for (const b of brennende) {
+    const d = b.obj.getWorldPosition(tmpV).distanceToSquared(camera.position);
+    if (d < weite) { weite = d; feuerNah = tmpV.clone(); }
+  }
+  KLANG.umgebung({
+    dichte: w ? w.atmosphaere?.dichte ?? 0 : PH.dichte(hoehe) / PH.LUFT0,
+    tempo: rb ? Math.hypot(...Object.values(rb.linvel())) : 0,
+    hoehe, tag: tagAnteil, erde: lage.welt === "erde", warp: reise.an,
+    ueberSee: meer && lage.welt === "erde" && bodenHoehe(camera.position.x, camera.position.z) < WASSER_Y ? 1 : 0,
+    feuer: feuerNah && { ort: feuerNah, anzahl: brennende.length }
+  }, dt);
+  KLANG.takt(dt, MENUE.offen() ? 0.4 : 1);
+}
+
 function kameraFahr(dt) {
-  if (ansicht === 2) return kameraEgoFahrzeug();
+  if (ansicht === 2 && !fern) return kameraEgoFahrzeug();
   const anderer = ichSitz && ichSitz.o === "ich" && ichSitz.i !== meinFahrzeug.ana.sitz ? sitzObjekt(ichSitz) : null;
   const sitzKoerperIdx = anderer ? meinFahrzeug.ana.bodyOf[ichSitz.i] : undefined;
   const b = (sitzKoerperIdx !== undefined && meinFahrzeug.bodies[sitzKoerperIdx]) || PH.sitzKoerper(meinFahrzeug);
@@ -5251,7 +5657,8 @@ function kameraFahr(dt) {
   }
   const sprung = fahrKamera.vorher ? blick.clone().sub(fahrKamera.vorher) : null;
   (fahrKamera.vorher ||= new THREE.Vector3()).copy(blick);
-  const mitziehen = sprung && dt > 0 && sprung.length() < 2500 * dt ? THREE.MathUtils.smoothstep(sprung.length() / dt, 60, 150) : 0;
+  const flott = Math.max(Math.abs(PH.tempo(meinFahrzeug)), Math.hypot(...Object.values(b.rb.linvel())));
+  const mitziehen = !sprung ? 0 : sprung.length() > 600 ? 1 : THREE.MathUtils.smoothstep(flott, 25, 70);
   if (mitziehen) for (const k of [fahrKamera.blick, fahrKamera.pos]) k.addScaledVector(sprung, mitziehen);
   fahrKamera.blick.lerp(blick, fahrKamera.blick.lengthSq() ? Math.min(1, dt * 12) : 1);
   const soll = new THREE.Vector3(
@@ -5350,7 +5757,7 @@ startKarten({
   bearbeite: (dok, herkunft) => oeffneKartenEditor(dok, herkunft),
   aktuelleKarte: () => ({ eigeneId, dok: alleKarten()[fightKarte]?.dokument?.() || null })
 });
-ladeOffizielleKarten();
+const offizielle = ladeOffizielleKarten();
 
 // hauptmenü: beim start links über der szene vor dem eigenen haus (menue.js)
 let letzterOrtHaus = false;
@@ -5435,7 +5842,50 @@ function menueKamera(zeit) {
   bauKamera.dist = 10;
   bauKamera.yaw = MENUE.schwank(zeit / 1000);
 }
+const NAVI = startNavigation({
+  versetze,
+  spawne: s => spawneBei(s),
+  bodenHoehe: (x, z) => bodenHoehe(x, z),
+  wurzel: game, hud: $("#hud"), scene, world, RAPIER, camera, konto: Konto, grafik: fahrzeugGrafik, entsorge,
+  karten: himmel.karten,
+  fahrzeug: () => meinFahrzeug,
+  plan: () => plan,
+  modus: () => modus,
+  figur: () => ({ sitzt: !!ichSitz, rb: fussRb, haus: hausPos(meinLot) }),
+  andere: () => [...andere.entries()].flatMap(([id, r]) => {
+    const p = r.m === "fahr" && r.grafik?.groups[0]?.visible && r.grafik.groups[0].position;
+    return p ? [{ id, name: r.name || "?", x: p.x, y: p.y, z: p.z, farbe: r.farbe }] : [];
+  }),
+  meldung: (t, ms) => meldung(t, ms),
+  neuStarten: () => neuStarten()
+});
 requestAnimationFrame(schleife);
+
+function waermePhysikAuf() {
+  const probe = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
+  probe.createCollider(RAPIER.ColliderDesc.cuboid(80, 0.5, 80).setTranslation(0, -0.5, 0));
+  const lift = BAU.bodenAbstand(plan, BAU.RAD_TIEFE) + 0.03;
+  const attrappe = PH.erzeugeFahrzeug(RAPIER, probe, plan, { basis: [0, lift, 0] });
+  const befehl = { gas: 1, lenk: 0.4, bremse: false, tasten: new Set() };
+  for (let n = 0; n < 60; n++) {
+    PH.schritt(probe, attrappe, befehl, PH.PHYSIK_TAKT);
+    probe.step();
+  }
+  PH.entferneFahrzeug(probe, attrappe);
+  probe.free();
+}
+
+async function betreten() {
+  const bild = () => hoechstens(new Promise(res => requestAnimationFrame(res)), 200);
+  await window.LADE?.stufe(0.76, "Physik läuft warm", "Warming up physics");
+  try { waermePhysikAuf(); } catch (fehler) { console.warn("aufwärmen übersprungen", fehler); }
+  await window.LADE?.stufe(0.85, "Grafik wird vorbereitet", "Preparing graphics");
+  await hoechstens(renderer.compileAsync(scene, camera).catch(() => {}), 8000);
+  await window.LADE?.stufe(0.94, "Verbindung wird aufgebaut", "Connecting");
+  await hoechstens(Promise.all([ersterStand, offizielle]), 4000);
+  for (let n = 0; n < 4; n++) await bild();
+}
+betreten().finally(() => window.LADE?.fertig());
 
 // der download-hinweis ist nur fuer die web-version gedacht
 if (window.JUNKWING_DESKTOP) document.getElementById("appLink")?.remove();
@@ -5454,19 +5904,23 @@ window.bastelkarre = { bodenHoehe, weltDaten: () => WELTDATEN, leiterPos: () => 
     return [((v.x + 1) / 2) * r.width + r.left, ((1 - v.y) / 2) * r.height + r.top, v.z];
   }, planGeaendert, sitz: () => ichSitz, fuss: () => fussRb && fussRb.translation(), ausEinsteigen, plan: () => plan, modus: () => modus, wechsleModus, setzeIchSitz, kameraPos: () => camera.position.toArray(), sitzPos: (o, i) => sitzObjekt({ o, i })?.obj.getWorldPosition(new THREE.Vector3()).toArray(), fahrzeug: () => meinFahrzeug, gedrueckt, andere };
 
+let zeigeSteuerung = () => {};
 {
   const fp = document.querySelector("#fahrpanel");
   const kopf = fp.querySelector(".kopf");
+  let frist = null;
   const setze = zu => {
+    clearTimeout(frist);
     fp.classList.toggle("zu", zu);
     kopf.setAttribute("aria-expanded", String(!zu));
-    try { localStorage.setItem("bk_steuerung_zu", zu ? "1" : "0"); } catch {}
+  };
+  zeigeSteuerung = () => {
+    setze(false);
+    frist = setTimeout(() => setze(true), 3000);
   };
   kopf.tabIndex = 0;
   kopf.setAttribute("role", "button");
   kopf.addEventListener("click", () => setze(!fp.classList.contains("zu")));
   kopf.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); kopf.click(); } });
-  let gemerkt = false;
-  try { gemerkt = localStorage.getItem("bk_steuerung_zu") === "1"; } catch {}
-  setze(gemerkt);
+  setze(true);
 }

@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { DEKO, baueDeko } from "./deko.js";
 import { baueBaeume } from "./baeume.js";
+import { beschatte } from "./wolken.js";
 import { hoeheBei, ladeWeltDaten } from "./weltdaten.js";
 export { hoeheBei, ladeWeltDaten };
 
@@ -98,6 +99,7 @@ function geländeMaterial() {
   detailTexturen ||= [0, 1, 2, 3].map(detailKachel);
   const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1 });
   mat.onBeforeCompile = sh => {
+    beschatte(sh);
     detailTexturen.forEach((t, i) => { sh.uniforms["tex" + i] = { value: t }; });
     sh.vertexShader = sh.vertexShader
       .replace("#include <common>", `#include <common>

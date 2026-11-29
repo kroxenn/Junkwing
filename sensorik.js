@@ -1,4 +1,5 @@
 import * as THREE from "three";
+import { hoehe, lage } from "./weltraum.js";
 
 export const SENSOR_TYPEN = ["lidar", "radar", "gyro", "hoehe", "kraft"];
 const ZWEI_PI = Math.PI * 2;
@@ -26,7 +27,8 @@ function teilWelt(grafik, i) {
 export function messeSensoren(ctx) {
   const { veh, grafik, koerper, dt } = ctx;
   const erste = new Map();
-  for (const [i, s] of grafik.sensoren) if (!erste.has(s.typ)) erste.set(s.typ, i);
+  for (const [i, s] of grafik.sensoren) if (s.typ !== "sensormodul" && !erste.has(s.typ)) erste.set(s.typ, i);
+  for (const [i, s] of grafik.sensoren) if (s.typ === "sensormodul") for (const typ of SENSOR_TYPEN) if (!erste.has(typ)) erste.set(typ, i);
   if (!erste.size || !koerper) return null;
 
   const t = koerper.translation(), r = koerper.rotation();
@@ -34,7 +36,11 @@ export function messeSensoren(ctx) {
   vF.set(0, 0, -1).applyQuaternion(q);
   vU.set(0, 1, 0).applyQuaternion(q);
   vR.set(1, 0, 0).applyQuaternion(q);
-  const ein = typ => grafik.plan.parts[erste.get(typ)]?.k || {};
+  const ein = typ => {
+    const p = grafik.plan.parts[erste.get(typ)];
+    const k = p?.k || {};
+    return p?.t === "sensormodul" && typ === "kraft" ? { ...k, alarm: Math.min(12, k.alarm ?? 5) } : k;
+  };
   const w = { typen: erste, norm: {}, alarm: {}, farbe: {} };
   for (const typ of erste.keys()) w.farbe[typ] = ein(typ).farbe;
 
@@ -52,7 +58,7 @@ export function messeSensoren(ctx) {
     let h = null;
     if (o) {
       const d = strahl(ctx, o.pos, { x: 0, y: -1, z: 0 }, ein("hoehe").messweite ?? 400);
-      h = d !== null ? d : Math.max(0, o.pos.y - ctx.bodenHoehe(o.pos.x, o.pos.z));
+      h = d !== null ? d : Math.max(0, hoehe(o.pos.y) - hoehe(ctx.bodenHoehe(o.pos.x, o.pos.z)) - (lage.welt === "erde" ? lage.ay : 0));
     }
     w.hoehe = h;
     w.norm.hoehe = h === null ? 0 : klemme(1 - h / 80);
@@ -103,7 +109,7 @@ export function messeSensoren(ctx) {
 
 export function animiereSensoren(grafik, zeit, norm) {
   if (!grafik?.sensoren?.size) return;
-  for (const s of grafik.sensoren.values()) s.anim(zeit, norm ? (norm[s.typ] ?? 0) : 0.15);
+  for (const s of grafik.sensoren.values()) s.anim(zeit, !norm ? 0.15 : s.typ === "sensormodul" ? Math.max(0, ...Object.values(norm)) : norm[s.typ] ?? 0);
 }
 
 

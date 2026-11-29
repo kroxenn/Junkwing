@@ -21,6 +21,7 @@ let daten = null;
 let meldungText = "", meldungArt = "ok";
 let adminCodes = [], neueCodes = "";
 let killStand = null;
+let sprungZurMiete = false;
 
 const zahl = n => Number(n).toLocaleString(EN() ? "en-GB" : "de-DE");
 const dt = t => new Date(t).toLocaleDateString(EN() ? "en-GB" : "de-DE");
@@ -35,6 +36,7 @@ async function lade() {
   if (!Konto.angemeldet()) { daten = null; zeige(); return; }
   try {
     daten = await Konto.anfrage("GET", "/shop");
+    try { daten.dauer = await Konto.anfrage("GET", "/stations"); } catch {}
     Konto.standSetzen({ coins: daten.coins, owned: daten.owned, streak: daten.streak.current, streakShow: daten.streak.show });
     if (Konto.istAdmin()) {
       adminCodes = (await Konto.anfrage("GET", "/admin/codes")).codes;
@@ -75,10 +77,10 @@ async function kaufen(p) {
   }
 }
 
-const TEIL_EN = { turbo: "Turbocharger", lader: "Supercharger", nox: "NOx bottle", lidar: "Lidar dome", radar: "Tracking radar", gyro: "Gyro sphere", hoehe: "Radar altimeter", kraft: "G-force crystal",
+const TEIL_EN = { turbo: "Turbocharger", lader: "Supercharger", nox: "NOx bottle", sensormodul: "Sensor module", lidar: "Lidar dome", radar: "Tracking radar", gyro: "Gyro sphere", hoehe: "Radar altimeter", kraft: "G-force crystal",
   unterboden: "Underglow", strahler: "Floodlight", blinker: "Hazard blinker", blaulicht: "Beacon", laser: "Laser beam",
   funken: "Spark trail", regenbogen: "Rainbow exhaust", staubspur: "Dust plume", plasma: "Plasma trail", konfetti: "Confetti cannon",
-  rauchwerfer: "Smoke launcher", fackel: "Flare", stoersender: "Jammer", schild: "Shield generator", feuerloescher: "Fire extinguisher" };
+  rauchwerfer: "Smoke launcher", fackel: "Flare", stoersender: "Jammer", fernsteuerung: "Remote control", schild: "Shield generator", feuerloescher: "Fire extinguisher" };
 
 const FX_NAMEN = {
   aurora: ["Polarlicht", "Aurora"], sterne: ["Sternenhimmel", "Starfield"], synth: ["Synthwave", "Synthwave"], lava: ["Lava", "Lava"], matrix: ["Code-Regen", "Code rain"],
@@ -121,6 +123,24 @@ function pakete() {
         : el("button", { type: "button", disabled: !genug, title: genug ? "" : L("Nicht genug Coins", "Not enough coins"), textContent: `${zahl(p.price)} ● ${L("Kaufen", "Buy")}`, onclick: () => kaufen(p) })));
   }
   return liste;
+}
+
+function dauerobjekt() {
+  const { miete, stationen, maxJe = 1 } = daten.dauer;
+  const meine = stationen.filter(s => s.meine);
+  const restTage = s => Math.ceil((s.bis - Date.now()) / 86400000);
+  const hin = text => el("button", { type: "button", textContent: text, onclick: () => { dialog.close(); window.dispatchEvent(new Event("krox-dauerobjekte")); } });
+  const zeilen = meine.map(s => el("li", { textContent: restTage(s) > 0
+    ? L(`„${s.name}“ steht noch ${restTage(s)} Tage.`, `"${s.name}" stays for ${restTage(s)} more days.`)
+    : L(`„${s.name}“ ist abgelaufen.`, `"${s.name}" has expired.`) }));
+  return el("div", { class: "shopPakete" }, el("div", { class: "shopPaket" + (meine.some(s => restTage(s) > 0) ? " besitz" : "") },
+    el("div", {}, el("b", { textContent: L("Dauerobjekte", "Persistent objects") }), el("br"),
+      el("small", { textContent: L(`Dein Fahrzeug bleibt als festes Objekt in der Welt stehen, auch wenn du weg bist: am Boden, auf dem Wasser, im All oder auf einem anderen Planeten. Zum Platzieren in das Fahrzeug setzen, an die Stelle fahren oder fliegen und hier verankern. Bis zu ${maxJe} Objekte pro Konto, jedes höchstens 90 Tage im Voraus.`, `Your vehicle stays in the world as a fixed object, even while you are away: on the ground, on water, in space or on another planet. To place it, sit in the vehicle, drive or fly to the spot and anchor it here. Up to ${maxJe} objects per account, each at most 90 days in advance.`) }),
+      el("br"), el("small", { textContent: L(`${meine.length} von ${maxJe} belegt`, `${meine.length} of ${maxJe} used`) }),
+      ...(zeilen.length ? [el("ul", { class: "mietListe" }, ...zeilen)] : [])),
+    el("div", { class: "mietKnoepfe" },
+      ...(meine.length < maxJe ? [hin(`${zahl(miete)} ● ${L("pro Tag", "per day")} · ${L("Platzieren", "Place")}`)] : []),
+      ...(meine.length ? [hin(L("Verwalten", "Manage"))] : []))));
 }
 
 function einladung() {
@@ -239,20 +259,26 @@ function zeige() {
   const knopf = el("button", { type: "submit", textContent: L("Einlösen", "Redeem") });
   inhalt.append(
     el("h3", { textContent: L("Pakete", "Packs") }), pakete(),
+    ...(daten.dauer ? [el("h3", { id: "shopMiete", textContent: L("Miete", "Rental") }), dauerobjekt()] : []),
     el("div", { class: "shopKarte" },
       el("h3", { textContent: L("Geschenkcode einlösen", "Redeem gift code") }),
       el("form", { class: "shopForm", onsubmit: e => { e.preventDefault(); einloesen(feld, knopf); } }, feld, knopf),
       el("small", { textContent: L("Jeder Code gilt nur einmal pro Konto. Zu viele falsche Eingaben sperren das Einlösen kurz.", "Each code works once per account. Too many wrong entries block redeeming for a while.") })),
     einladung());
   if (Konto.istAdmin()) inhalt.append(killKarte(), adminWerkzeug());
+  const miete = sprungZurMiete && inhalt.querySelector("#shopMiete");
+  if (!miete) return;
+  miete.nextElementSibling?.classList.add("angesprungen");
+  requestAnimationFrame(() => miete.scrollIntoView({ block: "start" }));
 }
 
-export function oeffneShop() {
+export function oeffneShop(ziel) {
   meldungText = "";
   neueCodes = "";
+  sprungZurMiete = ziel === "miete";
   zeige();
   dialog.showModal();
-  lade();
+  lade().finally(() => { sprungZurMiete = false; });
 }
 
 export function startShop() {
@@ -265,6 +291,6 @@ export function startShop() {
   const anzeigen = () => { if (zahlEl) zahlEl.textContent = Konto.angemeldet() && Konto.stand.coins !== null ? zahl(Konto.stand.coins) : "–"; };
   window.addEventListener("krox-stand", anzeigen);
   anzeigen();
-  document.getElementById("coinsBtn")?.addEventListener("click", oeffneShop);
-  document.getElementById("btnShop")?.addEventListener("click", oeffneShop);
+  document.getElementById("coinsBtn")?.addEventListener("click", () => oeffneShop());
+  document.getElementById("btnShop")?.addEventListener("click", () => oeffneShop());
 }

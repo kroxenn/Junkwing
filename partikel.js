@@ -41,6 +41,8 @@ export class Partikel {
     this.s1 = new Float32Array(max);
     this.a0 = new Float32Array(max);
     this.auftrieb = new Float32Array(max);
+    this.trag = new Float32Array(max * 3);
+    this.mit = null;
 
     const g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.BufferAttribute(this.pos, 3).setUsage(THREE.DynamicDrawUsage));
@@ -83,6 +85,7 @@ export class Partikel {
     this.maxLife[i] = life;
     this.s0[i] = s0; this.s1[i] = s1; this.a0[i] = a0;
     this.auftrieb[i] = auftrieb;
+    this.trag[i * 3] = this.mit?.x || 0; this.trag[i * 3 + 1] = this.mit?.y || 0; this.trag[i * 3 + 2] = this.mit?.z || 0;
   }
 
   update(dt) {
@@ -92,7 +95,7 @@ export class Partikel {
       if (this.life[i] >= this.maxLife[i]) {
         const j = --this.n;
         if (i !== j) {
-          for (const arr of [this.pos, this.vel, this.col]) {
+          for (const arr of [this.pos, this.vel, this.col, this.trag]) {
             arr[i * 3] = arr[j * 3]; arr[i * 3 + 1] = arr[j * 3 + 1]; arr[i * 3 + 2] = arr[j * 3 + 2];
           }
           for (const arr of [this.life, this.maxLife, this.s0, this.s1, this.a0, this.auftrieb]) arr[i] = arr[j];
@@ -104,9 +107,9 @@ export class Partikel {
       this.vel[i * 3] *= drag;
       this.vel[i * 3 + 1] = this.vel[i * 3 + 1] * drag + this.auftrieb[i] * dt;
       this.vel[i * 3 + 2] *= drag;
-      this.pos[i * 3] += this.vel[i * 3] * dt;
-      this.pos[i * 3 + 2] += this.vel[i * 3 + 2] * dt;
-      this.pos[i * 3 + 1] = Math.max(this.boden(this.pos[i * 3], this.pos[i * 3 + 2]) + 0.05, this.pos[i * 3 + 1] + this.vel[i * 3 + 1] * dt);
+      this.pos[i * 3] += (this.vel[i * 3] + this.trag[i * 3]) * dt;
+      this.pos[i * 3 + 2] += (this.vel[i * 3 + 2] + this.trag[i * 3 + 2]) * dt;
+      this.pos[i * 3 + 1] = Math.max(this.boden(this.pos[i * 3], this.pos[i * 3 + 2]) + 0.05, this.pos[i * 3 + 1] + (this.vel[i * 3 + 1] + this.trag[i * 3 + 1]) * dt);
       this.size[i] = this.s0[i] + (this.s1[i] - this.s0[i]) * k;
       this.alpha[i] = this.a0[i] * (1 - k) * Math.min(1, this.life[i] * 12);
     }
