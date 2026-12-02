@@ -1,3 +1,2 @@
-This extremely nice button:
-[![Junkwing spielen](https://img.shields.io/badge/PLAY_JUNKWING-00AEEF?style=for-the-badge&logo=googlechrome&logoColor=white)](https://kroxenstudios.github.io/Junkwing/)
-Click it...
+> [!Caution]
+>THIS REPOSITORY IS OUTDATED AND WILL NOT RECEIVE ANY UPDATES. VISIT THE [NEW JUNKWING REPOSITORY](https://github.com/KroxenStudios/jwing) INSTEAD.
